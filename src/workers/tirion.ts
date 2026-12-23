@@ -90,6 +90,7 @@ export function createTirionWorker(budget: Budget, { command = localCommand, lau
             ...Object.fromEntries(Object.entries(localEnvironment(['HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TIRION_HOME']))
               .filter((entry): entry is [string, string] => entry[1] !== undefined)),
             TIRION_ROUTING_ENABLED: 'false',
+            TIRION_SESSION_COST_CAP_USD: String(reservation.reservedMicros / 1_000_000),
           },
         },
       });

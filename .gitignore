@@ -17,6 +17,11 @@ coverage/
 # local budget ledgers and their SQLite recovery journals
 runs/*.lock
 runs/*.lock-journal
+runs/*.checkpoint.json
+
+# local Repeat trial artifacts
+/evidence/*/
+
 
 # agent working folders
 worktrees/

@@ -1,0 +1,385 @@
+{
+  "rule": "Mealie fixes since 2025-12-01 that changed both mealie/ and tests/. Excluded by keyword and by hand: security, permissions, accounts, tenancy, secrets, networking, performance and dependency changes. Newest first. Not chosen by expected results.",
+  "fixes": [
+    {
+      "commit": "ddf33e22c",
+      "date": "2026-12-09",
+      "title": "fix: invalid iCal file (empty line at end of file) (#9125)"
+    },
+    {
+      "commit": "dd6b46f15",
+      "date": "2026-12-07",
+      "title": "fix: don't create \"I made this\" from meal plan if a manual entry exists (#9402)"
+    },
+    {
+      "commit": "96a76977f",
+      "date": "2026-12-05",
+      "title": "fix: keep recipe references when an item update omits them (#9370)"
+    },
+    {
+      "commit": "b8c004d95",
+      "date": "2026-12-05",
+      "title": "fix: convert recipe quantities when shopping list items merge units (#9371)"
+    },
+    {
+      "commit": "790db13f8",
+      "date": "2026-12-05",
+      "title": "fix: keep a stable order for tied rows across pages (#9368)"
+    },
+    {
+      "commit": "9d0b950dc",
+      "date": "2026-12-04",
+      "title": "fix: keep recipe images when importing a migration twice (#9349)"
+    },
+    {
+      "commit": "151ff44cb",
+      "date": "2026-12-02",
+      "title": "fix: skip TikTok post audio track in video transcription (#9121)"
+    },
+    {
+      "commit": "525750bc6",
+      "date": "2026-11-28",
+      "title": "fix: retain tools from JSON-LD recipe imports (#9158)"
+    },
+    {
+      "commit": "3f002ce85",
+      "date": "2026-11-19",
+      "title": "fix: count extra amount confidence in the NLP note confidence (#9208)"
+    },
+    {
+      "commit": "3bb4a8aec",
+      "date": "2026-11-10",
+      "title": "fix: preserve commas in quoted query filter values (#8990)"
+    },
+    {
+      "commit": "04fb3b98d",
+      "date": "2026-11-10",
+      "title": "fix: resolve recipe organizers by slug when the name collides (#8600)"
+    },
+    {
+      "commit": "73de46a63",
+      "date": "2026-11-07",
+      "title": "fix: create new recipes without placeholder ingredient and step (#9041)"
+    },
+    {
+      "commit": "0afeeb34f",
+      "date": "2026-11-05",
+      "title": "fix: drop the recipe cook_time column and use perform_time (#9011)"
+    },
+    {
+      "commit": "eecb5cf71",
+      "date": "2026-11-05",
+      "title": "fix: keep line breaks inside imported recipe steps (#9010)"
+    },
+    {
+      "commit": "5dbe1f339",
+      "date": "2026-11-03",
+      "title": "fix: pass column aliases when filtering recipe suggestions (#8984)"
+    },
+    {
+      "commit": "1c0db3e91",
+      "date": "2026-11-02",
+      "title": "fix: convert sodium and cholesterol written as grams to milligrams (#8956)"
+    },
+    {
+      "commit": "144a2c335",
+      "date": "2026-10-31",
+      "title": "fix: backfill missing AI provider settings (#8924)"
+    },
+    {
+      "commit": "9ca95fbb2",
+      "date": "2026-10-21",
+      "title": "fix: match multi-word foods when the brute parser splits off an unknown unit (#8744)"
+    },
+    {
+      "commit": "fb05f2da3",
+      "date": "2026-10-21",
+      "title": "fix: scale merged duplicate ingredients when adding a recipe to a shopping list (#8764)"
+    },
+    {
+      "commit": "dedda0d12",
+      "date": "2026-10-21",
+      "title": "fix: set the cover image on recipes created from AI images (#8739)"
+    },
+    {
+      "commit": "e4d70fb7a",
+      "date": "2026-10-20",
+      "title": "fix: switch `filter_by` statements to explicit expressions to properly resolve proxy attrs (#8814)"
+    },
+    {
+      "commit": "777fd401a",
+      "date": "2026-10-19",
+      "title": "fix: translate mealplan timeline event subjects by locale (#8664)"
+    },
+    {
+      "commit": "173eb9226",
+      "date": "2026-10-19",
+      "title": "fix: keep servings and yield quantity when translating AI-imported recipes (#8636)"
+    },
+    {
+      "commit": "9bb350ee3",
+      "date": "2026-10-15",
+      "title": "fix(scraper): unwrap schema.org Text nodes in clean_ingredients (#8683)"
+    },
+    {
+      "commit": "5c1f789d2",
+      "date": "2026-10-15",
+      "title": "fix: don't treat unnamed measurement as ingredient substitution (#8502)"
+    },
+    {
+      "commit": "c794a53c2",
+      "date": "2026-10-15",
+      "title": "fix: skip unparseable nutrition values during unit conversion (#8378)"
+    },
+    {
+      "commit": "29457ba02",
+      "date": "2026-10-15",
+      "title": "fix: allow more than ten recipes with the same name (#8505)"
+    },
+    {
+      "commit": "31ef8e581",
+      "date": "2026-10-15",
+      "title": "fix: test audio-only AI providers with a transcription request (#8587)"
+    },
+    {
+      "commit": "ec3e03054",
+      "date": "2026-10-15",
+      "title": "fix: remove aggregate recipe last made data (#7907)"
+    },
+    {
+      "commit": "4bc9734b3",
+      "date": "2026-09-27",
+      "title": "fix: keep recipe references on checked shopping list items (#8509)"
+    },
+    {
+      "commit": "4f635f56b",
+      "date": "2026-09-27",
+      "title": "fix: format JSON-LD recipe ingredients for external parsers (#8393)"
+    },
+    {
+      "commit": "a0bdca405",
+      "date": "2026-09-25",
+      "title": "fix: preserve identity fields and fix slug when saving JSON-edited recipes (#7785)"
+    },
+    {
+      "commit": "5fa5aac1f",
+      "date": "2026-09-24",
+      "title": "fix: allow re-importing a recipe zip into the same instance (#8468)"
+    },
+    {
+      "commit": "c1ffdfc3c",
+      "date": "2026-09-19",
+      "title": "fix: set original_text for nlp and brute parsed ingredients (#8458)"
+    },
+    {
+      "commit": "ba61719d0",
+      "date": "2026-09-18",
+      "title": "fix: Exporting using ZIP file results in empty fields (#8083)"
+    },
+    {
+      "commit": "2bcba88a9",
+      "date": "2026-09-18",
+      "title": "fix: reject whitespace-only recipe comments (#8295)"
+    },
+    {
+      "commit": "6fa04c345",
+      "date": "2026-09-17",
+      "title": "fix: default the recipe name when an AI import returns a blank one (#8343)"
+    },
+    {
+      "commit": "b377b3949",
+      "date": "2026-09-17",
+      "title": "fix: labels get-by-id returns 404 instead of 500 for missing id (#8227)"
+    },
+    {
+      "commit": "377896aff",
+      "date": "2026-09-17",
+      "title": "fix: add explicitly selected on-hand ingredients to the shopping list (#8441)"
+    },
+    {
+      "commit": "6b247268f",
+      "date": "2026-09-16",
+      "title": "fix: keep instruction section and step headings when importing (#8331)"
+    },
+    {
+      "commit": "8a035a82d",
+      "date": "2026-09-16",
+      "title": "fix: fall back to servings for recipe yield display (#7881)"
+    },
+    {
+      "commit": "bad9a0cc0",
+      "date": "2026-09-11",
+      "title": "fix: rescue markdown-fenced responses when a provider ignores strict schema output (#8133)"
+    },
+    {
+      "commit": "41d9334e5",
+      "date": "2026-09-11",
+      "title": "fix: return a 422 instead of a 500 when a recipe PUT omits the name (#8298)"
+    },
+    {
+      "commit": "fae43c2fd",
+      "date": "2026-09-11",
+      "title": "fix: aggregate to-many orderings instead of joining (#8332)"
+    },
+    {
+      "commit": "d204b7198",
+      "date": "2026-09-08",
+      "title": "fix: auto_init merges model_config.exclude with default {\"id\"} instead of replacing it (#8336)"
+    },
+    {
+      "commit": "ace0b0b18",
+      "date": "2026-09-06",
+      "title": "fix: ignore blank Paprika ingredient lines (#8213)"
+    },
+    {
+      "commit": "30ba9a654",
+      "date": "2026-09-06",
+      "title": "fix: fix missing images / keep recipes.image in sync with the images on disk (#8276)"
+    },
+    {
+      "commit": "f7d75eeeb",
+      "date": "2026-09-06",
+      "title": "fix: substitution recipe ref handling (#8311)"
+    },
+    {
+      "commit": "35c1c1735",
+      "date": "2026-09-06",
+      "title": "fix: filter related fields with EXISTS instead of joins (#8297)"
+    },
+    {
+      "commit": "9429a591c",
+      "date": "2026-09-06",
+      "title": "fix: coerce null food/unit description to empty string (#8309)"
+    },
+    {
+      "commit": "cd4caffde",
+      "date": "2026-09-05",
+      "title": "fix: import Recipe Keeper categories and yields (#8299)"
+    },
+    {
+      "commit": "cb32b6249",
+      "date": "2026-09-04",
+      "title": "fix: prevent OpenAI ingredient parser from splitting plus quantities (#8138)"
+    },
+    {
+      "commit": "22b8b981f",
+      "date": "2026-08-31",
+      "title": "fix: resize images before AI import to avoid provider size limits (#8241)"
+    },
+    {
+      "commit": "30b8332c5",
+      "date": "2026-08-27",
+      "title": "fix: strip trailing footnote markers from parsed ingredient names (#8145)"
+    },
+    {
+      "commit": "f6cb9bec6",
+      "date": "2026-08-27",
+      "title": "fix: parse day- and week-only ISO 8601 durations in recipe time cleaner (#7895)"
+    },
+    {
+      "commit": "8e42fc572",
+      "date": "2026-08-27",
+      "title": "fix: repoint shopping list items when merging a food or unit (#8146)"
+    },
+    {
+      "commit": "923825605",
+      "date": "2026-08-27",
+      "title": "fix: stamp timeline events at request time, not process start (#7896)"
+    },
+    {
+      "commit": "e4d8eaa05",
+      "date": "2026-08-24",
+      "title": "fix: fallback to regular HTML if video download fails (#8203)"
+    },
+    {
+      "commit": "e14b08210",
+      "date": "2026-08-11",
+      "title": "fix: improve IntegrityError message for unique constraint violations (#8050)"
+    },
+    {
+      "commit": "f1854201e",
+      "date": "2026-07-30",
+      "title": "fix: handle HowToSection missing itemListElement in clean_instructions (#7616)"
+    },
+    {
+      "commit": "bda2f3637",
+      "date": "2026-07-17",
+      "title": "fix: handle IntegrityError with 409 conflict response (#7712)"
+    },
+    {
+      "commit": "95277e0e6",
+      "date": "2026-07-17",
+      "title": "fix: truncate scraped recipe slug to filesystem-safe length (#7862)"
+    },
+    {
+      "commit": "f025bbce5",
+      "date": "2026-06-07",
+      "title": "fix: default ingredient_references on RecipeInstruction init (#7732)"
+    },
+    {
+      "commit": "3d6ff5235",
+      "date": "2026-05-17",
+      "title": "fix: return HTTP 400 for duplicate tag and label creation (#7638)"
+    },
+    {
+      "commit": "1cebfd56a",
+      "date": "2026-05-14",
+      "title": "fix: use locale for Recipe Created timeline event (#4497) (#7623)"
+    },
+    {
+      "commit": "d340fdd9d",
+      "date": "2026-05-10",
+      "title": "fix: Update backend normalization to match search normalization logic (#7603)"
+    },
+    {
+      "commit": "c029a639f",
+      "date": "2026-03-27",
+      "title": "fix: preserve stored recipe slugs during hydration (#7294)"
+    },
+    {
+      "commit": "7c5913b01",
+      "date": "2026-03-26",
+      "title": "fix: HTML/JSON import failing (#7330)"
+    },
+    {
+      "commit": "449e3baa0",
+      "date": "2026-03-26",
+      "title": "fix: restore recipe notes during JSON import (#7017)"
+    },
+    {
+      "commit": "93d51a2fd",
+      "date": "2026-03-27",
+      "title": "fix: Removing a recipe ingredient doesn't remove its links to steps (#6896)"
+    },
+    {
+      "commit": "26924ab05",
+      "date": "2026-03-18",
+      "title": "fix: #6802 prevent 500 internal server error when patching recipe tags (#6803)"
+    },
+    {
+      "commit": "3ae455539",
+      "date": "2026-02-24",
+      "title": "fix: Ensure recipe ingredients have a valid reference_id (#7139)"
+    },
+    {
+      "commit": "216ae8571",
+      "date": "2026-02-23",
+      "title": "fix: Include unmade recipes when filtering by last made (#7130)"
+    },
+    {
+      "commit": "f2cc8dc92",
+      "date": "2026-02-07",
+      "title": "fix: handle numeric recipeCategory from LLM/site to prevent import failure (#7026)"
+    },
+    {
+      "commit": "706d4ee0b",
+      "date": "2026-01-05",
+      "title": "fix: Coerce null servings into 0 servings (#6839)"
+    },
+    {
+      "commit": "7b3250820",
+      "date": "2025-12-22",
+      "title": "fix: the `add_pagination_to_query` now always returns the correct count (#6505)"
+    }
+  ]
+}

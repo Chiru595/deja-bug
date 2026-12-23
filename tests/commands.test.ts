@@ -16,6 +16,15 @@ describe('deja CLI', () => {
     expect(options.runDoctor).not.toHaveBeenCalled();
   });
 
+  it('requires the explicit --once flag to run Repeat', async () => {
+    const options = setup();
+    const runOnce = vi.fn(async () => 0);
+    expect(await runCli(['run', '--once'], { ...options, runOnce })).toBe(0);
+    expect(runOnce).toHaveBeenCalledWith(options.out);
+    expect(await runCli(['run', '--once', 'extra'], { ...options, runOnce })).toBe(2);
+    expect(runOnce).toHaveBeenCalledOnce();
+  });
+
   it('prints passing checks and returns zero', async () => {
     const options = setup();
     expect(await runCli(['doctor'], options)).toBe(0);

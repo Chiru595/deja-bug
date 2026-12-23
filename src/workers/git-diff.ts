@@ -45,7 +45,7 @@ export async function gitSnapshot(root: string, command: LocalCommand): Promise<
     git(['rev-parse', '--verify', 'HEAD']),
     git(['diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', 'HEAD', '--']),
     git(['diff', '--cached', '--name-only', '-z', '--no-renames', '--no-ext-diff', 'HEAD', '--']),
-    git(['ls-files', '--others', '--exclude-standard', '-z', '--']),
+    git(['ls-files', '--others', '-z', '--']),
   ]);
   const paths = [...new Set([...names(tracked), ...names(untracked), ...names(staged)])].sort();
   const files = new Map<string, string>();

@@ -37,16 +37,17 @@ function blocked(reason: BlockReason, retryAt?: number): Decision {
 }
 
 export class Budget {
-  private constructor(private readonly ledger: Ledger, private readonly now: () => number) {}
+  private constructor(private readonly ledger: Ledger, private readonly now: () => number, private readonly ceiling: number) {}
 
   static open(path: string, now = Date.now): Budget {
     return Budget.fromLedger(Ledger.open(path), now);
   }
 
   /** Start or recover a budget, taking ownership of the already locked ledger. */
-  static fromLedger(ledger: Ledger, now = Date.now): Budget {
-    const budget = new Budget(ledger, now);
+  static fromLedger(ledger: Ledger, now = Date.now, ceiling: number = LIMITS.ceiling): Budget {
+    const budget = new Budget(ledger, now, ceiling);
     try {
+      if (!Number.isSafeInteger(ceiling) || ceiling < 1 || ceiling > LIMITS.ceiling) throw new Error('Invalid budget ceiling.');
       const state = budget.state();
       const at = budget.time(state);
       if (state.startedAt === undefined) ledger.append('budget.started', {}, at);
@@ -83,7 +84,7 @@ export class Budget {
     const state = this.state();
     const at = this.time(state);
     const projected = state.spentMicros + LIMITS.perCall * (state.pending === undefined ? 1 : 2);
-    if (projected > LIMITS.ceiling) return blocked('absolute-ceiling');
+    if (projected > this.ceiling) return blocked('absolute-ceiling');
     if (state.overrun) return blocked('cost-overrun');
     if (projected > LIMITS.night) return blocked('night-budget');
     if (state.pauses >= LIMITS.maxPauses) return blocked('failure-limit');

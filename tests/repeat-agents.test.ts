@@ -1,0 +1,40 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { ModelProvider } from '@future-agi/omega-core';
+import { expect, it, vi } from 'vitest';
+import { repeatAgents } from '../src/agents/repeat-agents.js';
+import { Budget } from '../src/budget/budget.js';
+import { Ledger } from '../src/ledger/ledger.js';
+
+it('runs an Omega Scout with only the reviewed tools and collects real tool-read receipts and metered fake usage', async () => {
+  const temp = mkdtempSync(join(tmpdir(), 'repeat agent '));
+  const ledger = Ledger.open(join(temp, 'trial.lock'));
+  const budget = Budget.fromLedger(ledger);
+  const generate = vi.fn<ModelProvider['generate']>();
+  generate.mockResolvedValueOnce({ content: '', usage: { inputTokens: 20, outputTokens: 10 }, toolCalls: [
+    { id: 'history', name: 'show_reviewed_fix', arguments: { commit: '012345678' } },
+    { id: 'unreviewed', name: 'show_reviewed_fix', arguments: { commit: 'deadbeef0' } },
+    { id: 'current', name: 'read_reviewed_excerpt', arguments: { part: 'current' } },
+    { id: 'caller', name: 'read_reviewed_excerpt', arguments: { part: 'caller' } },
+    { id: 'tests', name: 'read_reviewed_excerpt', arguments: { part: 'related-test' } },
+  ] }).mockResolvedValue({ content: '{"suspects":[]}', usage: { inputTokens: 200, outputTokens: 10 } });
+  const provider: ModelProvider = {
+    id: 'fake', generate, supports: ['text'], honorsMaxOutputTokens: true, hardBudget: { estimateInputTokens: () => 400 },
+  };
+  try {
+    const result = await repeatAgents(provider, ledger, budget).scout([
+      { commit: '012345678', title: 'note confidence', date: '2026-10-01', before: 'before', after: 'after' },
+    ], { current: 'calculation', caller: 'calls calculation', 'related-test': 'assert confidence' });
+    expect(result).toEqual({ suspects: [], reads: new Set(['current', 'caller', 'related-test']), fixReads: new Set(['012345678']) });
+    expect(generate.mock.calls[0]?.[0].tools.map(({ name }) => name).sort()).toEqual([
+      'list_reviewed_fixes', 'read_reviewed_excerpt', 'search_reviewed_excerpts', 'show_reviewed_fix',
+    ]);
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(ledger.read().filter(({ kind }) => kind === 'repeat.model')).toHaveLength(2);
+    expect(budget.summary().spentMicros).toBe(640);
+  } finally {
+    budget.close();
+    rmSync(temp, { recursive: true, force: true });
+  }
+});

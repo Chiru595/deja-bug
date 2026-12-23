@@ -38,7 +38,8 @@ npm run deja -- doctor
 
 `npm run test` runs the tests without coverage. `npm run coverage` also writes
 `coverage/lcov.info`. To use `deja` directly, make the binary available with
-`npm link` after building. `run`, `resume`, and `report` are reserved, not implemented yet.
+`npm link` after building. `deja run --once` runs the Repeat pilot; `resume` and
+`report` are still reserved.
 
 For `deja doctor`, copy `.env.example` to `.env` and fill in the values, install
 Git, GitHub CLI and Tirion, start a Linux Docker daemon, and set `target.path` in
@@ -88,6 +89,24 @@ A guard is a single `tests/...py::test_name` node. Import `setup` and `proof` fr
 receiving the selected condition. The runner records the predicted value and
 test hash before running, then checks both conditions before and after the fix.
 A setup failure, wrong assertion line, or missing measurement is not proof.
+
+### Functional Repeat pilot
+
+Run `npm run deja -- run --once` after building. The current pilot considers only
+reviewed allowlist fixes to Mealie's ingredient note-confidence computation. It
+skips changes outside that isolated computation, including the HTTP and database
+layers. Scout tools can only inspect the approved excerpts and active fix batch.
+Only functional candidates with a reviewed historical source and recorded code
+reads reach a generated test. Generated tests use a fixed, data-only pytest
+fixture and dual-mode guard; repairs outside the approved arithmetic expression
+are not executed. The winning portable guard stays in the detached worktree.
+
+Live runs require `OPENAI_API_KEY` in `.env`, the configured fork checkout, and
+the local proof image. The pilot ledger allows at most two starts and reserves
+within an $8 total ceiling. Progress includes time and ledger charges. Usage that
+cannot be measured is charged conservatively, not reported as measured spend.
+Evidence is local under `evidence/`; this command does not run SonarQube, push
+target changes, or merge.
 
 ### Tirion worker
 

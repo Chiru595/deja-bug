@@ -6,12 +6,14 @@ const doctorUsage = 'Usage: deja doctor\nCheck local prerequisites and whether r
 
 interface CommandOptions {
   runDoctor?: () => Promise<Check[]>;
+  runOnce?: (out: (text: string) => void) => Promise<number>;
   out?: (text: string) => void;
   err?: (text: string) => void;
 }
 
 export async function runCli(args: readonly string[], {
   runDoctor = doctor,
+  runOnce = async (print) => (await import('./workflow/run-once.js')).runOnce(process.cwd(), print),
   out = console.log,
   err = console.error,
 }: CommandOptions = {}): Promise<number> {
@@ -41,6 +43,18 @@ export async function runCli(args: readonly string[], {
       err('Doctor: could not complete the checks.');
       return 1;
     }
+  }
+  if (command === 'run' && args.length === 2 && option === '--once') {
+    try {
+      return await runOnce(out);
+    } catch {
+      err('Repeat could not start: check the local run ledger and workspace access.');
+      return 1;
+    }
+  }
+  if (command === 'run' && args.length === 2 && (option === '--help' || option === '-h')) {
+    out('Usage: deja run --once\nRun at most one bounded functional Repeat suspect without merging.');
+    return 0;
   }
   if (command === 'run' || command === 'resume' || command === 'report') {
     err(`deja ${command} is not implemented yet.`);
