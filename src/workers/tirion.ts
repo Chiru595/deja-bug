@@ -17,7 +17,7 @@ export type TirionRequest = TirionCall & {
 };
 
 type Launch = (input: SubagentRunInput) => Promise<Pick<SubagentRunResult, 'exitCode' | 'stdout' | 'status'>>;
-interface Options { command?: LocalCommand; launch?: Launch }
+interface Options { command?: LocalCommand; launch?: Launch; deadline?: number }
 
 type Outcome =
   | { status: 'blocked'; decision: Extract<Decision, { allowed: false }> }
@@ -47,7 +47,7 @@ function inRole(path: string, role: TirionRequest['agent']): boolean {
   return isGitPath(path) && (role === 'prover' ? /^tests\/(?:[^/]+\/)*test_[^/]+\.py$/.test(path) : path.startsWith('mealie/'));
 }
 
-export function createTirionWorker(budget: Budget, { command = localCommand, launch }: Options = {}) {
+export function createTirionWorker(budget: Budget, { command = localCommand, launch, deadline = Number.POSITIVE_INFINITY }: Options = {}) {
   const runner = new CommandSubagentRunner({ previewChars: 0 });
   const invoke = launch ?? ((input: SubagentRunInput) => runner.run(input));
   const interrupted = new Map<string, Snapshot>();
@@ -66,6 +66,8 @@ export function createTirionWorker(budget: Budget, { command = localCommand, lau
       throw new Error('Use a clean worktree for the Prover; only unstaged tests may precede the Fixer.');
     }
     interrupted.delete(root);
+    const left = deadline - Date.now();
+    if (left < 1000) throw new Error('Night deadline reached.');
     const reservation = budget.reserve(request);
     if (!reservation.allowed) return { status: 'blocked', decision: reservation };
 
@@ -75,10 +77,11 @@ export function createTirionWorker(budget: Budget, { command = localCommand, lau
     let after: Snapshot | undefined;
     let declined = false;
     const { policy } = reservation;
+    const timeoutMs = Math.min(policy.timeoutMs, left);
     try {
       sandbox = new LocalSandbox({ mode: 'local', root, inheritEnv: false });
       result = await invoke({
-        task: 'Deja Bug worktree task', stdin: '', sandbox, timeoutMs: policy.timeoutMs, traceValueFree: true,
+        task: 'Deja Bug worktree task', stdin: '', sandbox, timeoutMs, traceValueFree: true,
         profile: {
           id: `deja-${agent}`, name: `Deja ${agent}`, runtime: 'code-agent', cwd: root,
           command: process.platform === 'win32' ? 'tirion.exe' : 'tirion',
@@ -86,7 +89,7 @@ export function createTirionWorker(budget: Budget, { command = localCommand, lau
             '--prompt', prompt, '--build-provider-profile', 'openai', '--build-base-model', policy.model,
             '--reasoning-effort', policy.effort, '--max-model-requests', String(policy.maxModelRequests),
             '--prompt-permission-mode', policy.permissionMode, '--format', 'result-json',
-            '--timeout', String(policy.timeoutMs / 1_000), '--cd', root,
+            '--timeout', String(Math.floor(timeoutMs / 1_000)), '--cd', root,
             ...(resumeSession === undefined ? [] : ['--resume', resumeSession]),
           ],
           env: {

@@ -30,7 +30,7 @@ export interface Settlement {
   usage?: Usage;
 }
 
-function blocked(reason: BlockReason, retryAt?: number): Decision {
+function blocked(reason: BlockReason, retryAt?: number): Extract<Decision, { next: 'free-work' }> {
   return retryAt === undefined
     ? { allowed: false, reason, next: 'free-work' }
     : { allowed: false, reason, next: 'free-work', retryAt };
@@ -76,13 +76,13 @@ export class Budget {
     return { spentMicros, reservedMicros: pending === undefined ? 0 : LIMITS.perCall, pauses };
   }
 
-  /** Persist a reservation before handing permission to an adapter. Never waits for budget to free up. */
-  reserve(call: Call): Decision {
-    if (call.agent === 'scout' && (!Number.isInteger(call.itemCount) || call.itemCount < 1 || call.itemCount > AI_POLICY.maxScoutItems)) {
-      throw new Error(`Scout calls must contain 1 to ${AI_POLICY.maxScoutItems} past fixes or PRs.`);
-    }
+  /** Check the global admission limits without reserving a model request. */
+  paidBlock(): Extract<Decision, { allowed: false }> | undefined {
     const state = this.state();
-    const at = this.time(state);
+    return this.globalBlock(state, this.time(state));
+  }
+
+  private globalBlock(state: State, at: number): Extract<Decision, { allowed: false }> | undefined {
     const projected = state.spentMicros + LIMITS.perCall * (state.pending === undefined ? 1 : 2);
     if (projected > this.ceiling) return blocked('absolute-ceiling');
     if (state.overrun) return blocked('cost-overrun');
@@ -90,6 +90,21 @@ export class Budget {
     if (state.pauses >= LIMITS.maxPauses) return blocked('failure-limit');
     if (state.pending !== undefined) return blocked('in-flight');
     if (at < state.pausedUntil) return blocked('cooldown', state.pausedUntil);
+    const startedAt = state.startedAt ?? at;
+    const hoursStarted = 1 + Math.floor((at - startedAt) / LIMITS.hourMs);
+    if (projected > hoursStarted * LIMITS.hourly) return blocked('hourly-pace', startedAt + hoursStarted * LIMITS.hourMs);
+    return undefined;
+  }
+
+  /** Persist a reservation before handing permission to an adapter. Never waits for budget to free up. */
+  reserve(call: Call): Decision {
+    if (call.agent === 'scout' && (!Number.isInteger(call.itemCount) || call.itemCount < 1 || call.itemCount > AI_POLICY.maxScoutItems)) {
+      throw new Error(`Scout calls must contain 1 to ${AI_POLICY.maxScoutItems} past fixes or PRs.`);
+    }
+    const state = this.state();
+    const at = this.time(state);
+    const denial = this.globalBlock(state, at);
+    if (denial && denial.reason !== 'hourly-pace') return denial;
     const bugId = call.bugId ?? null;
     if (bugId !== null) {
       if (bugId.trim() === '') throw new Error('Expected a non-empty bug ID.');
@@ -97,10 +112,7 @@ export class Budget {
         return { allowed: false, reason: 'over budget', next: 'drop' };
       }
     }
-    const startedAt = state.startedAt ?? at;
-    const hoursStarted = 1 + Math.floor((at - startedAt) / LIMITS.hourMs);
-    if (projected > hoursStarted * LIMITS.hourly) return blocked('hourly-pace', startedAt + hoursStarted * LIMITS.hourMs);
-
+    if (denial) return denial;
     const id = randomUUID();
     this.ledger.append('budget.reserved', {
       id, agent: call.agent, bugId, micros: LIMITS.perCall,

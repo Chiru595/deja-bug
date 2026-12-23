@@ -1,5 +1,6 @@
 import { doctor } from './doctor.js';
 import type { Check } from './doctor.js';
+import type { NightMode } from './workflow/night-report.js';
 
 const usage = 'Usage: deja <run | resume | report | doctor>';
 const doctorUsage = 'Usage: deja doctor\nCheck local prerequisites and whether required settings are present.';
@@ -7,7 +8,9 @@ const doctorUsage = 'Usage: deja doctor\nCheck local prerequisites and whether r
 interface CommandOptions {
   runDoctor?: () => Promise<Check[]>;
   runOnce?: (out: (text: string) => void) => Promise<number>;
+  runNight?: (mode: NightMode, out: (text: string) => void) => Promise<number>;
   resume?: (out: (text: string) => void) => Promise<number>;
+  report?: (mode: NightMode) => Promise<string>;
   out?: (text: string) => void;
   err?: (text: string) => void;
 }
@@ -15,7 +18,14 @@ interface CommandOptions {
 export async function runCli(args: readonly string[], {
   runDoctor = doctor,
   runOnce = async (print) => (await import('./workflow/run-once.js')).runOnce(process.cwd(), print),
-  resume = async (print) => (await import('./workflow/run-once.js')).runOnce(process.cwd(), print, true),
+  runNight = async (mode, print) => (await import('./workflow/run-night.js')).runNight(process.cwd(), mode, print),
+  resume = async (print) => {
+    const cwd = process.cwd();
+    const mode = (await import('./workflow/night-report.js')).outstandingNight(cwd);
+    if (mode) return (await import('./workflow/run-night.js')).runNight(cwd, mode, print, true);
+    return (await import('./workflow/run-once.js')).runOnce(cwd, print, true);
+  },
+  report = async (mode) => (await import('./workflow/night-report.js')).showNightReport(process.cwd(), mode),
   out = console.log,
   err = console.error,
 }: CommandOptions = {}): Promise<number> {
@@ -50,18 +60,25 @@ export async function runCli(args: readonly string[], {
     try {
       return await (command === 'resume' ? resume : runOnce)(out);
     } catch {
-      err('Repeat could not start: check the local run ledger and workspace access.');
+      err('Could not run or resume: check the local run ledger and workspace access.');
       return 1;
     }
   }
   if (command === 'run' && args.length === 2 && (option === '--help' || option === '-h')) {
-    out('Usage: deja run --once\nRun at most one bounded functional Repeat suspect without merging.');
+    out('Usage: deja run [--minutes 10 | --once]\nRun the six-hour night queue, its isolated $5 trial, or the bounded Repeat pilot.');
     return 0;
   }
-  if (command === 'run' || command === 'resume' || command === 'report') {
-    err(`deja ${command} is not implemented yet.`);
-  } else {
-    err(usage);
+  try {
+    if (command === 'run' && args.length === 1) return await runNight('night', out);
+    if (command === 'run' && args.length === 3 && option === '--minutes' && args[2] === '10') return await runNight('trial', out);
+    if (command === 'report' && (args.length === 1 || (args.length === 2 && option === '--trial'))) {
+      out(await report(option === '--trial' ? 'trial' : 'night'));
+      return 0;
+    }
+  } catch (error) {
+    err(error instanceof Error ? error.message : 'Could not open the unattended run ledger.');
+    return 1;
   }
+  err(usage);
   return 2;
 }

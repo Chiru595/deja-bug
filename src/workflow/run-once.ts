@@ -18,10 +18,23 @@ import { dockerProofAdapter } from '../proof/docker.js';
 import { createTirionWorker } from '../workers/tirion.js';
 import { runRepeatFlow } from './repeat-flow.js';
 import { runRepeatRounds } from './repeat-rounds.js';
+import { outstandingNight } from './night-report.js';
 
 const CAP = 8_000_000;
 
 export async function runOnce(cwd: string, progress: (line: string) => void, resume = false): Promise<number> {
+  const runs = join(cwd, 'runs');
+  await mkdir(runs, { recursive: true });
+  const lock = Ledger.open(join(runs, 'night-operation.lock'));
+  try {
+    if (outstandingNight(cwd)) throw new Error('Resume the interrupted night run before starting a Repeat pilot.');
+    return await runPilot(cwd, progress, resume);
+  } finally {
+    lock.close();
+  }
+}
+
+async function runPilot(cwd: string, progress: (line: string) => void, resume: boolean): Promise<number> {
   const started = Date.now();
   let runId: string | undefined;
   let runStart = started;

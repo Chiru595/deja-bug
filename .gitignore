@@ -18,6 +18,10 @@ coverage/
 runs/*.lock
 runs/*.lock-journal
 runs/*.checkpoint.json
+runs/night-shift.log
+runs/night-trial.log
+runs/night-shift.report.md
+runs/night-trial.report.md
 
 # local Repeat trial artifacts
 /evidence/*/

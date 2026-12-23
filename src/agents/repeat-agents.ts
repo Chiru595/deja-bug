@@ -25,8 +25,10 @@ export interface ReviewText { current: string; caller: string; 'related-test': s
 export interface ScoutResult { suspects: unknown[]; reads: ReadonlySet<ReviewPart>; fixReads: ReadonlySet<string>; functionReads?: ReadonlySet<string> }
 const trim = (value: string) => value.length <= 2_800 ? value : `${value.slice(0, 2_800)}\n[truncated]`;
 
-export function repeatAgents(base: ModelProvider, ledger: Ledger, budget: Budget) {
+export function repeatAgents(base: ModelProvider, ledger: Ledger, budget: Budget, deadline = Number.POSITIVE_INFINITY) {
   async function ask(call: Call, instructions: string, prompt: string, tools: ToolDefinition[]): Promise<unknown> {
+    const timeLimit = Math.min(AI_POLICY.timeoutMs, deadline - Date.now());
+    if (timeLimit <= 0) throw new Error('Night deadline reached.');
     const reservation = budget.reserve(call);
     if (!reservation.allowed) throw new BudgetDenied(reservation);
     const meter = meterProvider(base, (micros) => ledger.append('repeat.model', { role: call.agent, reservation: reservation.id, micros }));
@@ -37,7 +39,7 @@ export function repeatAgents(base: ModelProvider, ledger: Ledger, budget: Budget
         instructions: `${instructions} If you decline, return {"status":"declined"} instead.`, model: meter.provider.id,
         tools: tools.map((entry) => entry.name),
       }] });
-      const result = await app.run(prompt, { signal: AbortSignal.timeout(AI_POLICY.timeoutMs) });
+      const result = await app.run(prompt, { signal: AbortSignal.timeout(timeLimit) });
       if (result.decline) {
         throw new ModelDeclined(result.decline.kind === 'content_blocked'
           ? 'Provider blocked the response.' : 'Provider reported a model refusal.');

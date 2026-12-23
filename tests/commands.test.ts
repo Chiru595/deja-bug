@@ -52,7 +52,19 @@ describe('deja CLI', () => {
     expect(resume).toHaveBeenCalledWith(options.out);
   });
 
-  it.each([['doctor', 'extra'], ['unknown'], ['run'], ['resume', 'extra'], ['report'], ['--help', 'extra']])(
+  it('dispatches the night and trial separately, with separate reports', async () => {
+    const runNight = vi.fn(async () => 0);
+    const report = vi.fn(async (mode: string) => `Report: ${mode}`);
+    const options = { ...setup(), runNight, report };
+    expect(await runCli(['run'], options)).toBe(0);
+    expect(await runCli(['run', '--minutes', '10'], options)).toBe(0);
+    expect(runNight.mock.calls).toEqual([['night', options.out], ['trial', options.out]]);
+    expect(await runCli(['report'], options)).toBe(0);
+    expect(await runCli(['report', '--trial'], options)).toBe(0);
+    expect(report.mock.calls).toEqual([['night'], ['trial']]);
+  });
+
+  it.each([['doctor', 'extra'], ['unknown'], ['run', '--minutes', '11'], ['resume', 'extra'], ['report', 'extra'], ['--help', 'extra']])(
     'rejects unavailable or invalid arguments %j without probing', async (...args) => {
       const options = setup();
       expect(await runCli(args, options)).toBe(2);

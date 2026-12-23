@@ -82,6 +82,34 @@ def read_history(revision, entries):
     return changes
 
 
+def promise_evidence(revision, path, symbol, test_paths):
+    text = tree_at(revision, path)
+    node = locate(text, symbol)
+    if node is None:
+        return {"last": None, "tests": []}
+    first = min([node.lineno, *(part.lineno for part in node.decorator_list)])
+    latest = git("log", "-1", "--format=%H", "--no-patch", "-L", f"{first},{node.end_lineno}:{path}", revision).decode().strip()
+    tests = []
+    name = symbol.split(".")[-1]
+    for test in test_paths:
+        if not re.fullmatch(r"tests/unit_tests/(?:[\w-]+/)*test_[\w-]+\.py", test):
+            raise ValueError("invalid related test path")
+        try:
+            content = git("show", f"{revision}:{test}").decode("utf-8")
+        except subprocess.CalledProcessError:
+            continue
+        for case in ast.walk(ast.parse(content)):
+            if isinstance(case, (ast.FunctionDef, ast.AsyncFunctionDef)) and case.name.startswith("test_"):
+                excerpt = ast.get_source_segment(content, case) or ""
+                if name in excerpt and len(excerpt) <= 1800:
+                    tests.append({"id": f"{test}:{case.name}", "text": excerpt})
+                if len(tests) == 2:
+                    break
+        if len(tests) == 2:
+            break
+    return {"last": latest, "tests": tests}
+
+
 def body_slice(text, node):
     lines = text.splitlines(keepends=True)
     first = node.body[0].lineno - 1
@@ -133,6 +161,8 @@ def main():
         result = read_sources(args[0], json.loads(args[1]))
     elif mode == "history":
         result = read_history(args[0], json.loads(args[1]))
+    elif mode == "promise":
+        result = promise_evidence(args[0], args[1], args[2], json.loads(args[3]))
     elif mode == "check":
         try:
             result = check_body(*args)

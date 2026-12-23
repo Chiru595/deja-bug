@@ -38,8 +38,12 @@ npm run deja -- doctor
 
 `npm run test` runs the tests without coverage. `npm run coverage` also writes
 `coverage/lcov.info`. To use `deja` directly, make the binary available with
-`npm link` after building. `deja run --once` starts the Repeat pilot and
-`deja resume` continues an interrupted run. `report` is still reserved.
+`npm link` after building. `deja run` works through the night queue for six
+hours, and `deja run --minutes 10` runs the isolated ten-minute trial with a
+$5 admission limit. `deja run --once` still starts the bounded Repeat pilot.
+`deja resume` continues the interrupted run; `deja report` reads the night
+ledger and `deja report --trial` reads the separate trial ledger. Logs and
+reports are in `runs/night-shift.*` and `runs/night-trial.*`.
 
 For `deja doctor`, copy `.env.example` to `.env` and fill in the values, install
 Git, GitHub CLI and Tirion, start a Linux Docker daemon, and set `target.path` in
