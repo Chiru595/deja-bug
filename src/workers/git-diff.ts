@@ -3,6 +3,9 @@ import { lstat, readFile, readlink, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve } from 'node:path';
 import type { LocalCommand } from '../local-command.js';
 
+// Git paths are identities, so order by code units, independent of the host locale.
+const comparePaths = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
+
 export interface Snapshot {
   head: string;
   staged: string[];
@@ -47,13 +50,13 @@ export async function gitSnapshot(root: string, command: LocalCommand): Promise<
     git(['diff', '--cached', '--name-only', '-z', '--no-renames', '--no-ext-diff', 'HEAD', '--']),
     git(['ls-files', '--others', '-z', '--']),
   ]);
-  const paths = [...new Set([...names(tracked), ...names(untracked), ...names(staged)])].sort();
+  const paths = [...new Set([...names(tracked), ...names(untracked), ...names(staged)])].sort(comparePaths);
   const files = new Map<string, string>();
   for (const path of paths) files.set(path, await signature(root, path));
   return { head: head.trim(), staged: names(staged), files };
 }
 
 export function changedFiles(before: Snapshot, after: Snapshot): string[] {
-  return [...new Set([...before.files.keys(), ...after.files.keys()])].sort()
+  return [...new Set([...before.files.keys(), ...after.files.keys()])].sort(comparePaths)
     .filter((path) => before.files.get(path) !== after.files.get(path));
 }

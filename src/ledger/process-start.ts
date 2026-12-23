@@ -6,12 +6,13 @@ let ownStart: string | undefined;
 
 /** Read the OS start identity, not an estimate derived from wall-clock time or uptime. */
 export function processStart(pid: number): string | undefined {
+  if (!Number.isSafeInteger(pid) || pid < 1 || pid > 0xffff_ffff) throw new RangeError('Invalid process ID.');
   if (pid === process.pid && ownStart !== undefined) return ownStart;
   let start: string | undefined;
   if (process.platform === 'win32') {
     const root = process.env.SystemRoot ?? 'C:\\Windows';
     const powershell = join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    // pid has already been checked as an integer. Absence is distinct from an unreadable start time.
+    // Absence is distinct from an unreadable start time.
     const script = `
       $ErrorActionPreference = 'Stop'
       try { $p = [System.Diagnostics.Process]::GetProcessById(${pid}) }
@@ -27,7 +28,8 @@ export function processStart(pid: number): string | undefined {
     `;
     const output = execFileSync(powershell, ['-NoProfile', '-NonInteractive', '-Command', script], {
       encoding: 'utf8', timeout: 4_000, windowsHide: true,
-      env: { SystemRoot: root, TEMP: process.env.TEMP, TMP: process.env.TMP },
+      // The lookup needs neither the parent's temporary-directory overrides nor other variables.
+      env: { SystemRoot: root },
     }).trim();
     if (output !== '' && !/^\d+$/.test(output)) throw new Error('Invalid Windows process start time.');
     start = output === '' ? undefined : output;

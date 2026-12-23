@@ -102,7 +102,8 @@ function score(value: unknown): value is number {
 }
 
 function noteCase(value: unknown): value is NoteCase {
-  if (!object(value) || Object.keys(value).sort().join(',') !== 'extra,extraScore,note,noteScore') return false;
+  if (!object(value) || Object.keys(value).length !== 4 ||
+      !['extra', 'extraScore', 'note', 'noteScore'].every((key) => Object.hasOwn(value, key))) return false;
   const phrase = (part: unknown) => part === null || typeof part === 'string' && /^[a-zA-Z0-9 ,.()'-]{1,60}$/.test(part) && !security.test(part);
   return phrase(value.note) && phrase(value.extra) && score(value.noteScore) && score(value.extraScore);
 }

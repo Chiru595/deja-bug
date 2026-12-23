@@ -17,13 +17,16 @@ export interface Calculation {
 }
 
 export const calculationId = ({ path, function: symbol }: Calculation) => `${path}:${symbol}`;
-const dangerousText = /[<>\\\0]|(?:\w+:\/\/|file:|(?:^|[\s/])\.\.(?:[/\s]|$)|^\/(?:\w|\/)|&(?:amp;)*(?:lt|gt|#0*6[02]|#x0*3[ce]);?)/i;
+function dangerousText(value: string): boolean {
+  return value.includes('\0') || /[<>\\]/.test(value) || /\w+:\/\/|file:/i.test(value) ||
+    /(?:^|[\s/])\.\.(?:[/\s]|$)|^\/[\w/]/.test(value) || /&(?:amp;)*(?:lt|gt|#0*6[02]|#x0*3[ce]);?/i.test(value);
+}
 
 function isData(value: unknown, depth = 0): value is Json {
   if (depth > 5) return false;
   if (value === null || typeof value === 'boolean') return true;
   if (typeof value === 'number') return Number.isFinite(value) && Math.abs(value) <= 1e9;
-  if (typeof value === 'string') return value.length <= 600 && !dangerousText.test(value);
+  if (typeof value === 'string') return value.length <= 600 && !dangerousText(value);
   if (Array.isArray(value)) return value.length <= 30 && value.every((item: unknown) => isData(item, depth + 1));
   if (!object(value)) return false;
   const entries = Object.entries(value);
@@ -61,7 +64,7 @@ export function classifyCalculation(candidate: unknown, scope: Calculations, bat
   const target = typeof name === 'string' ? scope.names.get(name) : undefined;
   if (candidate.classification !== 'functional' || !target || !reads.has(calculationId(target)) ||
       typeof source !== 'string' || !batch.some((fix) => fix.commit === source && Object.keys(fix.changes ?? {}).some((id) => id.startsWith(`${target.path}:`))) ||
-      typeof reason !== 'string' || !reason.trim() || reason.length > 500 || dangerousText.test(reason) ||
+      typeof reason !== 'string' || !reason.trim() || reason.length > 500 || dangerousText(reason) ||
       !Array.isArray(proof) || !Array.isArray(control) || !isData(proof) || !isData(control) || !isData(predictedWrong) || !isData(expected) ||
       proof.length !== control.length || proof.length !== target.exampleArgs.length ||
       proof.filter((input, i) => !isDeepStrictEqual(input, control[i])).length !== 1 || isDeepStrictEqual(predictedWrong, expected) ||

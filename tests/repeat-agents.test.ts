@@ -5,6 +5,8 @@ import type { ModelProvider } from '@future-agi/omega-core';
 import { expect, it, vi } from 'vitest';
 import { ModelDeclined } from '../src/agents/decline.js';
 import { repeatAgents } from '../src/agents/repeat-agents.js';
+import { calculationId, readCalculations } from '../src/detectors/calculation.js';
+import { readApprovedScope } from '../src/detectors/reviewed-functions.js';
 import { Budget } from '../src/budget/budget.js';
 import { Ledger } from '../src/ledger/ledger.js';
 
@@ -51,6 +53,35 @@ it('runs an Omega Scout with only the reviewed tools and collects real tool-read
     await expect(scout()).rejects.toThrow('Provider reported a model refusal.');
     expect(budget.summary()).toMatchObject({ reservedMicros: 0, spentMicros: 2_001_200, pauses: 0 });
     expect(ledger.read().at(-1)).toMatchObject({ kind: 'budget.settled', data: { known: false, reason: 'declined' } });
+    const scope = await readCalculations('calculation-functions.json', await readApprovedScope('reviewed-functions.json'));
+    const target = scope.names.get('parse_fraction');
+    if (!target) throw new Error('Missing approved fixture.');
+    const id = calculationId(target);
+    const changes = { [id]: { before: 'old', after: 'new' } };
+    const commit = '012345678';
+    const batch = [{ commit, title: 'Normalize fractions', date: '2026-10-01', before: '', after: '', changes }];
+    const runner = repeatAgents(provider, ledger, budget);
+    generate.mockResolvedValueOnce({ content: '', usage, toolCalls: [
+      { id: 'list', name: 'list_calculations', arguments: {} },
+      { id: 'fixes', name: 'list_reviewed_fixes', arguments: {} },
+      { id: 'allowed', name: 'read_calculation', arguments: { name: target.function } },
+      { id: 'denied', name: 'read_calculation', arguments: { name: 'out_of_scope' } },
+      { id: 'history', name: 'show_reviewed_fix', arguments: { commit } },
+      { id: 'other', name: 'show_reviewed_fix', arguments: { commit: 'deadbeef0' } },
+    ] }).mockResolvedValueOnce({ content: '{"suspects":[]}', usage });
+    await expect(runner.calculationScout(batch, scope, { [id]: 'reviewed code' })).resolves.toEqual({
+      suspects: [], reads: new Set(), fixReads: new Set([commit]), functionReads: new Set([id]),
+    });
+    generate.mockResolvedValueOnce({ content: '{"suspects":false}', usage });
+    await expect(runner.calculationScout(batch, scope, {})).rejects.toThrow('Invalid calculation Scout result.');
+    const suspect = { id: 'test', source: commit, cause: 'wrong amount', lesson: 'preserve recipe fraction', refutation: 'checked both paths',
+      harm: 'wrong-result' as const, calculation: target, proof: ['1/2'], control: ['2/4'], predictedWrong: 0, expected: 0.5 };
+    generate.mockResolvedValueOnce({ content: '{"verdict":"accepted","reason":"Reviewed conversion fix."}', usage });
+    await expect(runner.skeptic(suspect, {})).resolves.toMatchObject({ verdict: 'accepted', basis: 'past-fix', reference: commit });
+    generate.mockResolvedValueOnce({ content: '{"verdict":"rejected","reason":"Intended output."}', usage });
+    await expect(runner.skeptic(suspect, {})).resolves.toMatchObject({ verdict: 'rejected' });
+    generate.mockResolvedValueOnce({ content: '{"verdict":"accepted"}', usage });
+    await expect(runner.skeptic(suspect, {})).resolves.toMatchObject({ verdict: 'unsure' });
   } finally {
     budget.close();
     rmSync(temp, { recursive: true, force: true });
