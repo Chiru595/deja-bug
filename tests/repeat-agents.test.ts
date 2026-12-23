@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ModelProvider } from '@future-agi/omega-core';
 import { expect, it, vi } from 'vitest';
+import { ModelDeclined } from '../src/agents/decline.js';
 import { repeatAgents } from '../src/agents/repeat-agents.js';
 import { Budget } from '../src/budget/budget.js';
 import { Ledger } from '../src/ledger/ledger.js';
@@ -33,6 +34,22 @@ it('runs an Omega Scout with only the reviewed tools and collects real tool-read
     expect(generate).toHaveBeenCalledTimes(2);
     expect(ledger.read().filter(({ kind }) => kind === 'repeat.model')).toHaveLength(2);
     expect(budget.summary().spentMicros).toBe(640);
+    const scout = () => repeatAgents(provider, ledger, budget).scout([
+      { commit: '012345678', title: 'note confidence', date: '2026-10-01', before: 'before', after: 'after' },
+    ], { current: 'calculation', caller: 'calls calculation', 'related-test': 'assert confidence' });
+    const usage = { inputTokens: 20, outputTokens: 10 };
+    generate.mockResolvedValueOnce({ content: '', usage, decline: { kind: 'content_blocked', providerReason: 'content_filter' } });
+    await expect(scout()).rejects.toThrow('Provider blocked the response.');
+    generate.mockResolvedValueOnce({ content: 'I cannot help with this.', usage });
+    await expect(scout()).rejects.toThrow(ModelDeclined);
+    generate.mockResolvedValueOnce({ content: '{"status":"declined"}', usage });
+    await expect(scout()).rejects.toThrow(ModelDeclined);
+    generate.mockResolvedValueOnce({ content: 'broken JSON', usage });
+    await expect(scout()).rejects.toThrow('Agent failed or returned invalid JSON.');
+    expect(budget.summary()).toMatchObject({ reservedMicros: 0, spentMicros: 1_200 });
+    generate.mockResolvedValueOnce({ content: '', decline: { kind: 'classifier_refusal', providerReason: 'refusal' } });
+    await expect(scout()).rejects.toThrow('Provider reported a model refusal.');
+    expect(budget.summary()).toMatchObject({ reservedMicros: 0, spentMicros: 2_001_200 });
   } finally {
     budget.close();
     rmSync(temp, { recursive: true, force: true });

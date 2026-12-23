@@ -1,6 +1,7 @@
 import { CommandSubagentRunner, LocalSandbox } from '@future-agi/omega-core';
 import type { SubagentRunInput, SubagentRunResult } from '@future-agi/omega-core';
 import type { Budget, Call, Decision } from '../budget/budget.js';
+import { isDeclineText } from '../agents/decline.js';
 import { linkedWorktree, localCommand, localEnvironment } from '../local-command.js';
 import type { LocalCommand } from '../local-command.js';
 import { changedFiles, gitSnapshot, isGitPath } from './git-diff.js';
@@ -20,7 +21,7 @@ interface Options { command?: LocalCommand; launch?: Launch }
 
 type Outcome =
   | { status: 'blocked'; decision: Extract<Decision, { allowed: false }> }
-  | { status: 'succeeded' | 'failed' | 'reset-required' | 'scope-violation'; changedFiles: string[]; reason: string;
+  | { status: 'succeeded' | 'failed' | 'reset-required' | 'scope-violation' | 'declined'; changedFiles: string[]; reason: string;
        exitCode?: number; sessionId?: string; finalText?: string };
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -119,6 +120,9 @@ export function createTirionWorker(budget: Budget, { command = localCommand, lau
     if (result?.exitCode === 75) return { ...details, status: 'reset-required', reason: 'Connection lost; restore the worktree before retrying.' };
     if (after.head !== before.head || after.staged.length > 0 || files.some((path) => !allowed.has(path) || after.files.get(path)?.startsWith('link:'))) {
       return { ...details, status: 'scope-violation', reason: 'Git detected an out-of-scope, staged, committed, or symlink change.' };
+    }
+    if ((result?.exitCode === 0 || result?.exitCode === 1) && files.length === 0 && isDeclineText(parsed?.finalText)) {
+      return { ...details, status: 'declined', reason: 'Tirion explicitly declined the task.' };
     }
     if (result?.exitCode !== 0 || !parsed?.successful) return { ...details, status: 'failed', reason: 'Tirion did not return a successful result.' };
     return { ...details, status: 'succeeded', reason: 'Tirion completed and Git verified the file scope.',

@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createOmega, defineWorkflow, inputStep, outputStep, tool, toolStep } from '@future-agi/omega-core';
 import type { AgentWorkflowStreamEvent } from '@future-agi/omega-core';
+import { ModelDeclined } from '../agents/decline.js';
 import type { ScoutResult } from '../agents/repeat-agents.js';
 import type { Budget } from '../budget/budget.js';
 import { AI_POLICY } from '../budget/policy.js';
@@ -29,7 +30,7 @@ interface FlowOptions {
   workers: RepeatWorkers; progress: (line: string) => void; privateDir?: string;
 }
 
-type Status = 'no-suspect' | 'suspected' | 'proven' | 'accepted' | 'fixed' | 'dropped' | 'needs_you' | 'failed';
+type Status = 'no-suspect' | 'suspected' | 'proven' | 'accepted' | 'fixed' | 'dropped' | 'needs_you' | 'failed' | 'skipped';
 const retryable = (reason: string) => reason.startsWith('SETUP:') || reason.startsWith('Invalid ');
 
 export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, checkpoint, workers, progress, privateDir }: FlowOptions) {
@@ -135,15 +136,17 @@ export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, che
       const spent = budget.summary().spentMicros;
       progress(`${new Date(start).toISOString()} | ${stage} | start`);
       try {
-        if (status !== 'failed') await run();
+        if (status !== 'failed' && status !== 'skipped') await run();
       } catch (error) {
-        status = 'failed';
+        status = error instanceof ModelDeclined ? 'skipped' : 'failed';
         reason = error instanceof Error ? error.message.slice(0, 300) : 'The stage failed.';
         await mark();
       } finally {
         const elapsedMs = Date.now() - start;
         const micros = budget.summary().spentMicros - spent;
-        ledger.append('repeat.stage', { runId, stage, status, elapsedMs, micros });
+        ledger.append('repeat.stage', { runId, stage, status, elapsedMs, micros,
+          ...(status === 'skipped' ? { reason } : {}),
+        });
         progress(`${new Date().toISOString()} | ${stage} | ${status} | ${elapsedMs} ms | $${(micros / 1_000_000).toFixed(6)}`);
       }
       return { status, reason, blocked, ...(chosen ? { id: chosen.id } : {}) } satisfies Json;

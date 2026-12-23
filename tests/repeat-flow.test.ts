@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { ModelDeclined } from '../src/agents/decline.js';
 import { Budget } from '../src/budget/budget.js';
 import { classify, parserFile, parserSymbol, rank, readAllowlist } from '../src/detectors/repeat.js';
 import type { ReviewPart } from '../src/detectors/repeat.js';
@@ -110,6 +111,27 @@ it('uses real Omega stages with fake workers and verifies a portable guard witho
   expect(trial.related).toHaveBeenCalledWith([expect.stringContaining('test_nlp_parser.py'), expect.stringContaining('::test_deja_repeat')]);
   expect(trial.progress.mock.calls[0]?.[0]).toMatch(/^\d{4}-\d\d-\d\dT.* \| scout \| start$/);
   expect(ledger.read()).toContainEqual(expect.objectContaining({ kind: 'repeat.scanned', data: { commit: fix.commit, runId: 'test-run' } }));
+});
+
+it.each(['scout', 'prover', 'skeptic', 'fixer'] as const)('records a %s decline without running dependent work', async (role) => {
+  const trial = setup([draft]);
+  trial[role].mockRejectedValueOnce(new ModelDeclined());
+  expect(await trial.run()).toMatchObject({ status: 'skipped', reason: 'Model explicitly declined the task.' });
+  const stage = role === 'prover' ? 'prove' : role === 'fixer' ? 'fix' : role;
+  expect(ledger.read()).toContainEqual(expect.objectContaining({ kind: 'repeat.stage', data: expect.objectContaining({
+    stage, status: 'skipped', reason: 'Model explicitly declined the task.',
+  }) }));
+  expect(trial[role]).toHaveBeenCalledOnce();
+  if (role === 'scout') expect(trial.prover).not.toHaveBeenCalled();
+  if (role === 'scout' || role === 'prover') expect(trial.skeptic).not.toHaveBeenCalled();
+  if (role !== 'fixer') expect(trial.fixer).not.toHaveBeenCalled();
+  expect(trial.related).not.toHaveBeenCalled();
+});
+
+it('does not hide an operational failure as a model decline', async () => {
+  const trial = setup([draft]);
+  trial.scout.mockRejectedValueOnce(new Error('Provider HTTP 503.'));
+  expect(await trial.run()).toMatchObject({ status: 'failed', reason: 'Provider HTTP 503.' });
 });
 
 it('validates the reviewed data and forbids edits outside the exact formula', async () => {

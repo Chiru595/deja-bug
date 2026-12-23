@@ -35,6 +35,11 @@ export function meterProvider(base: ModelProvider, onRequest: (micros: number | 
       const cost = usage === undefined ? undefined : usageCost({ source: 'omega', requests: [usage] });
       if (usage === undefined || cost === undefined) {
         unknown = true;
+        if (result.decline) {
+          // Omega terminates on this receipt. The caller still settles the full reservation.
+          onRequest(null);
+          return result;
+        }
         throw new Error('Model usage could not be measured.');
       }
       requests.push(usage);

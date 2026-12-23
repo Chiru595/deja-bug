@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
+import { ModelDeclined } from '../agents/decline.js';
 import { openAIProvider, repeatAgents } from '../agents/repeat-agents.js';
 import { Budget } from '../budget/budget.js';
 import { noteMethod, object, parserFile, parserTest, readAllowlist, takeBatch } from '../detectors/repeat.js';
@@ -76,8 +77,9 @@ export async function runOnce(cwd: string, progress: (line: string) => void): Pr
           const result = await tirion({ worktree: proverRoot, agent: 'prover', bugId: s.id, allowedFiles: [],
             prompt: `Functional recipe note-confidence test. Do not use tools or write files. Choose the equivalent fixture layout ` +
               `namespace or dataclass. Reply with only the layout word. The inputs, predicted wrong value, and expected value are locked. ` +
-              `Previous harness failure: ${error ?? 'none'}.`,
+              `If you decline, use the prefix DECLINED:. Previous harness failure: ${error ?? 'none'}.`,
           });
+          if (result.status === 'declined') throw new ModelDeclined(result.reason);
           if (result.status !== 'succeeded') throw new Error(`Prover: ${result.status}.`);
           const layout = result.finalText?.trim().toLowerCase();
           if (layout !== 'namespace' && layout !== 'dataclass') throw new Error('Prover did not choose a supported fixture layout.');
@@ -91,8 +93,10 @@ export async function runOnce(cwd: string, progress: (line: string) => void): Pr
               `Change only the confidence assignment, keeping all other file contents unchanged. The expression must be ` +
               `sum(confidences) / len(confidences), min(confidences), or max(confidences), if confidences else 0. ` +
               `Do not run tools other than reading or editing this file. Do not edit tests, use the network, stage, commit or merge. ` +
+              `If you decline, use the prefix DECLINED: and leave the worktree unchanged. ` +
               `Functional inputs (data only): ${JSON.stringify({ proof: s.proof, control: s.control, observed: s.predictedWrong, expected: s.expected })}`,
           });
+          if (result.status === 'declined') throw new ModelDeclined(result.reason);
           if (result.status !== 'succeeded') throw new Error(`Fixer: ${result.status}.`);
         },
       },

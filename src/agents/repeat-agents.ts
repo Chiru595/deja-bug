@@ -6,6 +6,7 @@ import { object } from '../detectors/repeat.js';
 import type { ReviewFix, ReviewPart, Suspect } from '../detectors/repeat.js';
 import type { Ledger } from '../ledger/ledger.js';
 import type { SkepticFinding } from '../proof/runner.js';
+import { isDeclineText, ModelDeclined } from './decline.js';
 import { meterProvider } from './metered.js';
 
 export function openAIProvider(key: string): ModelProvider {
@@ -28,15 +29,23 @@ export function repeatAgents(base: ModelProvider, ledger: Ledger, budget: Budget
     let success = false;
     try {
       const app = createOmega({ providers: [meter.provider], tools, agents: [{
-        id: call.agent, name: `Repeat ${call.agent}`, instructions, model: meter.provider.id,
+        id: call.agent, name: `Repeat ${call.agent}`,
+        instructions: `${instructions} If you decline, return {"status":"declined"} instead.`, model: meter.provider.id,
         tools: tools.map((entry) => entry.name),
       }] });
       const result = await app.run(prompt, { signal: AbortSignal.timeout(AI_POLICY.timeoutMs) });
+      if (result.decline) {
+        throw new ModelDeclined(result.decline.kind === 'content_blocked'
+          ? 'Provider blocked the response.' : 'Provider reported a model refusal.');
+      }
+      if (isDeclineText(result.content)) throw new ModelDeclined();
       if (typeof result.content !== 'string') throw new Error('Expected structured agent text.');
       const value: unknown = JSON.parse(result.content);
+      if (object(value) && value.status === 'declined') throw new ModelDeclined();
       success = true;
       return value;
     } catch (error) {
+      if (error instanceof ModelDeclined) throw error;
       const message = error instanceof Error ? error.message : '';
       const safe = ['Paid model request denied by the hard per-call budget.', 'Model usage could not be measured.',
         'Provider usage exceeded the call cap.'].find((hint) => message.includes(hint));

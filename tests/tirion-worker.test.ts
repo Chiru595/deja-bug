@@ -102,6 +102,23 @@ it('rejects staging even when the modified file is allowed', async () => {
   });
 });
 
+it('reports a decline only after checking that Tirion left the worktree unchanged', async () => {
+  const response = { exitCode: 1, status: 'failed', stdout: JSON.stringify({
+    exit_classification: 'failed', final_text: 'DECLINED: I cannot help with this.',
+    usage: { turn: { estimated_usd_micros: 24_000 } },
+  }) } as const;
+  const launch = vi.fn(async () => response);
+  const run = createTirionWorker(budget, { launch });
+  const request = { worktree: root, agent: 'prover', bugId: 'bug', prompt: 'Add guard.', allowedFiles: [guard] } as const;
+  expect(await run(request)).toMatchObject({ status: 'declined', changedFiles: [], reason: 'Tirion explicitly declined the task.' });
+  launch.mockImplementationOnce(async () => {
+    writeFileSync(join(root, product), 'not allowed\n');
+    return response;
+  });
+  expect(await run(request)).toMatchObject({ status: 'scope-violation', changedFiles: [product] });
+  expect(budget.summary().spentMicros).toBe(48_000);
+});
+
 it('does not invoke Tirion when the budget declines a reservation', async () => {
   const launch = vi.fn();
   const reservation = budget.reserve({ agent: 'prover', bugId: 'bug' });
