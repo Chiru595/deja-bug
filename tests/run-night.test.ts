@@ -69,6 +69,10 @@ it('preserves a failed preflight and allows a fresh trial window before any paid
     const rendered = showNightReport(directory, 'trial');
     expect(rendered.match(/night\.preflight-error/g)).toHaveLength(2);
     expect(rendered).toContain('Settled spend: $0.000000');
+    const ledger = Ledger.open(nightLedger(directory, 'trial'));
+    ledger.append('night.started', {});
+    ledger.close();
+    expect(showNightReport(directory, 'trial')).toContain('End: in progress or interrupted');
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

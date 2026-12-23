@@ -41,7 +41,8 @@ npm run deja -- doctor
 `npm link` after building. `deja run` works through the night queue for six
 hours, and `deja run --minutes 10` runs the isolated ten-minute trial with a
 $5 admission limit. `deja run --once` still starts the bounded Repeat pilot.
-`deja resume` continues the interrupted run; `deja report` reads the night
+`deja resume` continues the interrupted run (`deja resume --trial` selects only
+the trial); `deja report` reads the night
 ledger and `deja report --trial` reads the separate trial ledger. Logs and
 reports are in `runs/night-shift.*` and `runs/night-trial.*`. To leave the
 configured checkout untouched, set `DEJA_OWNED_FORK` to the name of a checkout

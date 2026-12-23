@@ -25,7 +25,7 @@ export function outstandingNight(cwd: string): NightMode | undefined {
 export function renderNightReport(mode: NightMode, entries: readonly LedgerEntry[]): string {
   const lines = [`# ${mode === 'night' ? 'Déjà Bug morning report' : 'Déjà Bug trial report'}`, ''];
   const start = entries.findLast(({ kind }) => kind === 'night.started');
-  const finish = entries.findLast(({ kind }) => kind === 'night.result');
+  const finish = entries.findLast(({ kind, sequence }) => kind === 'night.result' && sequence > (start?.sequence ?? 0));
   const all = entries.flatMap(({ kind, at, data }) => object(data) ? [{ kind, at, data }] : []);
   const items = all.filter(({ kind }) => kind === 'night.item-result');
   const planned = all.find(({ kind }) => kind === 'night.queue')?.data.ids;

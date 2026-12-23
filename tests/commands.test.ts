@@ -55,13 +55,16 @@ describe('deja CLI', () => {
   it('dispatches the night and trial separately, with separate reports', async () => {
     const runNight = vi.fn(async () => 0);
     const report = vi.fn(async (mode: string) => `Report: ${mode}`);
-    const options = { ...setup(), runNight, report };
+    const resumeTrial = vi.fn(async () => 0);
+    const options = { ...setup(), runNight, report, resumeTrial };
     expect(await runCli(['run'], options)).toBe(0);
     expect(await runCli(['run', '--minutes', '10'], options)).toBe(0);
     expect(runNight.mock.calls).toEqual([['night', options.out], ['trial', options.out]]);
     expect(await runCli(['report'], options)).toBe(0);
     expect(await runCli(['report', '--trial'], options)).toBe(0);
     expect(report.mock.calls).toEqual([['night'], ['trial']]);
+    expect(await runCli(['resume', '--trial'], options)).toBe(0);
+    expect(resumeTrial).toHaveBeenCalledExactlyOnceWith(options.out);
   });
 
   it.each([['doctor', 'extra'], ['unknown'], ['run', '--minutes', '11'], ['resume', 'extra'], ['report', 'extra'], ['--help', 'extra']])(

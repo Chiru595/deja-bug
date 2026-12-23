@@ -105,7 +105,8 @@ export function nightExecutor(options: Options) {
     if (item.question !== 'repeat' && item.question !== 'odd-one-out' && evidence.claims.length === 0) return { status: 'needs_you', reason: 'No exact functional contract available.' };
     await mkdir(join(cwd, 'worktrees'), { recursive: true });
     const invocation = randomUUID();
-    const root = join(cwd, 'worktrees', `${flowId}-${invocation}`);
+    // Keep Windows checkout paths short; the ledger stores the full invocation identity.
+    const root = join(cwd, 'worktrees', `n-${invocation.slice(0, 12)}`);
     const added = await command('git', ['worktree', 'add', '--detach', root, commit], { cwd: repo, timeout: 30_000 });
     if (added.exitCode !== 0) throw new Error('Could not create a detached calculation worktree.');
     ledger.append('night.worktree', { runId: flowId, invocation, root });

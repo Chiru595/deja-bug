@@ -10,6 +10,7 @@ interface CommandOptions {
   runOnce?: (out: (text: string) => void) => Promise<number>;
   runNight?: (mode: NightMode, out: (text: string) => void) => Promise<number>;
   resume?: (out: (text: string) => void) => Promise<number>;
+  resumeTrial?: (out: (text: string) => void) => Promise<number>;
   report?: (mode: NightMode) => Promise<string>;
   out?: (text: string) => void;
   err?: (text: string) => void;
@@ -25,6 +26,7 @@ export async function runCli(args: readonly string[], {
     if (mode) return (await import('./workflow/run-night.js')).runNight(cwd, mode, print, true);
     return (await import('./workflow/run-once.js')).runOnce(cwd, print, true);
   },
+  resumeTrial = async (print) => (await import('./workflow/run-night.js')).runNight(process.cwd(), 'trial', print, true),
   report = async (mode) => (await import('./workflow/night-report.js')).showNightReport(process.cwd(), mode),
   out = console.log,
   err = console.error,
@@ -69,6 +71,7 @@ export async function runCli(args: readonly string[], {
     return 0;
   }
   try {
+    if (command === 'resume' && args.length === 2 && option === '--trial') return await resumeTrial(out);
     if (command === 'run' && args.length === 1) return await runNight('night', out);
     if (command === 'run' && args.length === 3 && option === '--minutes' && args[2] === '10') return await runNight('trial', out);
     if (command === 'report' && (args.length === 1 || (args.length === 2 && option === '--trial'))) {
