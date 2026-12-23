@@ -70,7 +70,10 @@ export async function nightTarget(cwd: string, deadline: number, pinned?: string
   const env = parseEnv(await readFile(join(cwd, '.env'), 'utf8'));
   if (!env.OPENAI_API_KEY?.trim()) throw new Error('OPENAI_API_KEY is not configured in .env.');
   const image = await command('docker', ['image', 'inspect', 'dejabug-feasibility', '--format', '{{.Id}}'], { cwd: repo, timeout: 10_000 });
-  if (image.exitCode !== 0) throw new Error('The prebuilt Docker proof image is unavailable.');
+  if (image.exitCode !== 0) {
+    if (/permission denied|access is denied/i.test(image.stderr)) throw new Error('The Docker engine denied access while inspecting dejabug-feasibility.');
+    throw new Error('The prebuilt Docker proof image could not be inspected.');
+  }
   return { command, repo, fork, commit, scope, calculations, current, env, key: env.OPENAI_API_KEY.trim() };
 }
 

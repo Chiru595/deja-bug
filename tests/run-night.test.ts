@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { Budget } from '../src/budget/budget.js';
 import { Ledger } from '../src/ledger/ledger.js';
 import { nightLedger, outstandingNight, showNightReport } from '../src/workflow/night-report.js';
-import { nightSchedule } from '../src/workflow/run-night.js';
+import { nightSchedule, runNight } from '../src/workflow/run-night.js';
 import { nightSourcePath } from '../src/workflow/night-target.js';
 
 it('accepts a workspace-owned fork checkout but not paths escaping its directory', async () => {
@@ -58,6 +58,20 @@ it('uses free time until paid work can resume, then goes back to the queue', asy
   expect(paid).toHaveBeenCalledTimes(2);
   expect(free).toHaveBeenCalledTimes(2);
   expect(idle.mock.calls).toEqual([[25], [65]]);
+});
+
+it('preserves a failed preflight and allows a fresh trial window before any paid work', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'deja-preflight-'));
+  try {
+    const log = vi.fn();
+    expect(await runNight(directory, 'trial', log)).toBe(1);
+    expect(await runNight(directory, 'trial', log)).toBe(1);
+    const rendered = showNightReport(directory, 'trial');
+    expect(rendered.match(/night\.preflight-error/g)).toHaveLength(2);
+    expect(rendered).toContain('Settled spend: $0.000000');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 it('uses isolated ledger receipts for resume and reports, including costs and failed gate PRs', () => {

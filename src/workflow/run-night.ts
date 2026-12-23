@@ -68,8 +68,12 @@ export async function runNight(cwd: string, mode: NightMode, print: (line: strin
     };
     try {
       const entries = ledger.read();
-      const start = entries.find(({ kind }) => kind === 'night.started');
-      if (start && !resume) throw new Error(`The ${mode} ledger already holds a completed run.`);
+      const previous = entries.findLast(({ kind }) => kind === 'night.started');
+      const lastResult = entries.findLast(({ kind }) => kind === 'night.result');
+      const failedPreflight = mode === 'trial' && lastResult && object(lastResult.data) && lastResult.data.status === 'failed' &&
+        !entries.some(({ kind }) => kind === 'night.prepared' || kind === 'budget.reserved');
+      if (previous && !resume && !failedPreflight) throw new Error(`The ${mode} ledger already holds a completed run.`);
+      const start = resume ? previous : undefined;
       const saved = start?.data;
       if (start && (!object(saved) || typeof saved.runId !== 'string' || !/^[a-f0-9-]{36}$/.test(saved.runId) ||
           saved.deadline !== start.at + plans[mode].duration)) throw new Error('Invalid durable night run identity.');
