@@ -25,6 +25,8 @@ export async function dockerProofAdapter(worktree: string, command: LocalCommand
         'run', '--name', name, '--rm', '--pull', 'never', '--memory', '1200m', '--network', 'none',
         '--mount', mount(root, '/deja-source'), '--mount', mount(harness, '/deja-adapter'),
         '--workdir', '/deja-source', '--env', 'PYTHONPATH=/deja-source', '--env', 'PYTHONDONTWRITEBYTECODE=1',
+        // Calculation guards skip Mealie's conftest; supply only non-secret runtime settings.
+        '--env', 'PRODUCTION=False', '--env', 'TESTING=True', '--env', 'DATA_DIR=/tmp/deja-data',
         image, 'uv', 'run', '--project', '/app', '--no-sync', '--offline', ...args,
       ], { cwd: root, timeout: 120_000 });
       return { output: result.stdout, exitCode: result.exitCode };

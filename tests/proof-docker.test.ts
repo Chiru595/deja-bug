@@ -18,6 +18,7 @@ it('uses the local pinned image offline and distinguishes setup, proof, infrastr
     expect(await adapter.case(target, { value: 'contains spaces' })).toEqual({ kind: 'setup' });
     expect(command.mock.calls[1]).toEqual(['docker', expect.arrayContaining([
       'dejabug-feasibility', '--network', 'none', '--pull', 'never', '--memory', '1200m',
+      'PRODUCTION=False', 'TESTING=True', 'DATA_DIR=/tmp/deja-data',
       `type=bind,src=${root},dst=/deja-source,readonly`, target, '{"value":"contains spaces"}',
     ]), { cwd: root, timeout: 120_000 }]);
     const name = command.mock.calls[1]?.[1][2];

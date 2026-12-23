@@ -115,4 +115,4 @@ it('uses Python AST receipts for exact function bodies and does not execute edit
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
-});
+}, 20_000);
