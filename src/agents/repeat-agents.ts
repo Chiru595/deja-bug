@@ -1,6 +1,7 @@
 import { createOmega, createProviderFromModel, tool } from '@future-agi/omega-core';
 import type { ModelProvider, ToolDefinition } from '@future-agi/omega-core';
 import type { Budget, Call } from '../budget/budget.js';
+import { BudgetDenied } from '../budget/denied.js';
 import { AI_POLICY } from '../budget/policy.js';
 import { object } from '../detectors/repeat.js';
 import type { ReviewFix, ReviewPart, Suspect } from '../detectors/repeat.js';
@@ -24,9 +25,9 @@ const trim = (value: string) => value.length <= 2_800 ? value : `${value.slice(0
 export function repeatAgents(base: ModelProvider, ledger: Ledger, budget: Budget) {
   async function ask(call: Call, instructions: string, prompt: string, tools: ToolDefinition[]): Promise<unknown> {
     const reservation = budget.reserve(call);
-    if (!reservation.allowed) throw new Error(`Budget denied ${call.agent}: ${reservation.reason}.`);
+    if (!reservation.allowed) throw new BudgetDenied(reservation);
     const meter = meterProvider(base, (micros) => ledger.append('repeat.model', { role: call.agent, reservation: reservation.id, micros }));
-    let success = false;
+    let outcome: 'success' | 'failure' | 'declined' = 'failure';
     try {
       const app = createOmega({ providers: [meter.provider], tools, agents: [{
         id: call.agent, name: `Repeat ${call.agent}`,
@@ -42,10 +43,13 @@ export function repeatAgents(base: ModelProvider, ledger: Ledger, budget: Budget
       if (typeof result.content !== 'string') throw new Error('Expected structured agent text.');
       const value: unknown = JSON.parse(result.content);
       if (object(value) && value.status === 'declined') throw new ModelDeclined();
-      success = true;
+      outcome = 'success';
       return value;
     } catch (error) {
-      if (error instanceof ModelDeclined) throw error;
+      if (error instanceof ModelDeclined) {
+        outcome = 'declined';
+        throw error;
+      }
       const message = error instanceof Error ? error.message : '';
       const safe = ['Paid model request denied by the hard per-call budget.', 'Model usage could not be measured.',
         'Provider usage exceeded the call cap.'].find((hint) => message.includes(hint));
@@ -53,7 +57,7 @@ export function repeatAgents(base: ModelProvider, ledger: Ledger, budget: Budget
       throw new Error(`${call.agent}: ${safe ?? (code !== undefined ? `Provider HTTP ${code}.` : 'Agent failed or returned invalid JSON.')}`, { cause: error });
     } finally {
       const usage = meter.usage();
-      budget.settle(reservation.id, { outcome: success ? 'success' : 'failure', ...(usage === undefined ? {} : { usage }) });
+      budget.settle(reservation.id, { outcome, ...(usage === undefined ? {} : { usage }) });
     }
   }
 

@@ -78,6 +78,10 @@ it('fails closed for unread call path, non-allowlisted history, and several diff
   const result = classify(draft, [fix], reads, scope);
   if (result.classification !== 'functional') throw new Error('Expected a functional candidate.');
   expect(rank([{ ...result.suspect, harm: 'wrong-error' }, result.suspect])).toEqual([result.suspect]);
+  expect(rank([{ ...result.suspect, harm: 'wrong-error' }], [
+    { cause: 'first family', harm: 'wrong-error' }, { cause: 'second family', harm: 'wrong-error' },
+  ])).toEqual([]);
+  expect(rank([result.suspect], [result.suspect])).toEqual([]);
 });
 
 it('checks exact membership and screens claims without treating everyday words as security', () => {

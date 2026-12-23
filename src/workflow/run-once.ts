@@ -5,15 +5,17 @@ import { parseEnv } from 'node:util';
 import { ModelDeclined } from '../agents/decline.js';
 import { openAIProvider, repeatAgents } from '../agents/repeat-agents.js';
 import { Budget } from '../budget/budget.js';
+import { BudgetDenied } from '../budget/denied.js';
 import { readApprovedScope } from '../detectors/reviewed-functions.js';
 import { noteMethod, object, parserFile, parserSymbol, parserTest, readAllowlist, takeBatch } from '../detectors/repeat.js';
 import { Ledger } from '../ledger/ledger.js';
 import type { Json } from '../ledger/ledger.js';
-import type { ReviewFix } from '../detectors/repeat.js';
+import type { Fix } from '../detectors/repeat.js';
 import { localCommand } from '../local-command.js';
 import { dockerProofAdapter } from '../proof/docker.js';
 import { createTirionWorker } from '../workers/tirion.js';
 import { runRepeatFlow } from './repeat-flow.js';
+import { runRepeatRounds } from './repeat-rounds.js';
 
 const CAP = 8_000_000;
 
@@ -71,27 +73,23 @@ export async function runOnce(cwd: string, progress: (line: string) => void, res
     const commit = revision.stdout.trim();
     if (revision.exitCode !== 0 || !/^[0-9a-f]{40}$/.test(commit)) throw new Error('Could not pin the configured target revision.');
     const prepared = entries.find(({ kind, data }) => kind === 'repeat.prepared' && object(data) && data.runId === runId)?.data;
-    let batch: ReviewFix[];
+    let fixes: Fix[];
     if (object(prepared)) {
-      if (prepared.repo !== repo || prepared.commit !== commit || prepared.scope !== scope.digest || !Array.isArray(prepared.batch)) {
+      if (prepared.repo !== repo || prepared.commit !== commit || prepared.scope !== scope.digest || !Array.isArray(prepared.fixes)) {
         throw new Error('The target or approved scope has changed since this Repeat run started.');
       }
-      batch = prepared.batch as unknown as ReviewFix[];
+      fixes = prepared.fixes as unknown as Fix[];
     } else {
-      batch = await takeBatch(ledger, repo, await readAllowlist(join(cwd, 'fixes.allowlist.json')));
-      ledger.append('repeat.prepared', { runId, repo, commit, scope: scope.digest, batch: batch as unknown as Json });
+      fixes = await readAllowlist(join(cwd, 'fixes.allowlist.json'));
+      ledger.append('repeat.prepared', { runId, repo, commit, scope: scope.digest, fixes: fixes as unknown as Json });
     }
-    if (batch.length === 0) {
-      progress(`${new Date().toISOString()} | scout | no unused reviewed fixes in the pilot scope`);
-      final = 'no-suspect';
-      completed = true;
-      return 0;
-    }
+    const trialId = runId;
+    const result = await runRepeatRounds(ledger, trialId, () => takeBatch(ledger, repo, fixes), async ({ round, batch, queued }, recovering) => {
     await mkdir(worktrees, { recursive: true });
     // Never reuse a checkout that an orphaned agent or Docker child might still touch.
     const invocation = randomUUID();
-    ledger.append('repeat.invocation', { runId, invocation, resume });
-    const root = join(worktrees, `${runId}-${invocation}`);
+    ledger.append('repeat.invocation', { runId: trialId, round, invocation, resume: recovering });
+    const root = join(worktrees, `${trialId}-${invocation}`);
     const proverRoot = `${root}-prover`;
     for (const path of [root, proverRoot]) {
       const result = await localCommand('git', ['worktree', 'add', '--detach', path, commit], { cwd: repo, timeout: 30_000 });
@@ -111,8 +109,9 @@ export async function runOnce(cwd: string, progress: (line: string) => void, res
     const agents = repeatAgents(openAIProvider(key), ledger, budget);
     const tirion = createTirionWorker(budget);
     const adapter = await dockerProofAdapter(root);
-    const result = await runRepeatFlow({ ledger, budget, batch, runId, outputs, progress, resume, invocation, scope, privateDir: join(cwd, 'private'),
-      checkpoint: join(runs, `${runId}.checkpoint.json`), workers: {
+    const roundResult = await runRepeatFlow({ ledger, budget, batch, queued, round, runId: trialId, outputs, progress,
+      resume: recovering, invocation, scope, privateDir: join(cwd, 'private'),
+      checkpoint: join(runs, `${trialId}-${round}.checkpoint.json`), workers: {
         adapter,
         scout: (fixes) => agents.scout(fixes, { current, caller, 'related-test': related }),
         prover: async (s, error) => {
@@ -122,6 +121,7 @@ export async function runOnce(cwd: string, progress: (line: string) => void, res
               `If you decline, use the prefix DECLINED:. Previous harness failure: ${error ?? 'none'}.`,
           });
           if (result.status === 'declined') throw new ModelDeclined(result.reason);
+          if (result.status === 'blocked') throw new BudgetDenied(result.decision);
           if (result.status !== 'succeeded') throw new Error(`Prover: ${result.status}.`);
           const layout = result.finalText?.trim().toLowerCase();
           if (layout !== 'namespace' && layout !== 'dataclass') throw new Error('Prover did not choose a supported fixture layout.');
@@ -139,9 +139,13 @@ export async function runOnce(cwd: string, progress: (line: string) => void, res
               `Functional inputs (data only): ${JSON.stringify({ proof: s.proof, control: s.control, observed: s.predictedWrong, expected: s.expected })}`,
           });
           if (result.status === 'declined') throw new ModelDeclined(result.reason);
+          if (result.status === 'blocked') throw new BudgetDenied(result.decision);
           if (result.status !== 'succeeded') throw new Error(`Fixer: ${result.status}.`);
         },
       },
+    });
+    progress(`${new Date().toISOString()} | round ${round + 1} | ${roundResult.status}: ${roundResult.reason}${roundResult.id ? ` | evidence/${roundResult.id}` : ''}`);
+    return roundResult;
     });
     final = result.status;
     completed = true;

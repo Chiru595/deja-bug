@@ -40,7 +40,7 @@ named('local-command', { localCommand: async (program, args) => {
   throw new Error('Unexpected command');
 } });
 const detectors = await import(url('detectors/repeat'));
-named('detectors/repeat', { ...detectors, takeBatch: async () => [fix] });
+named('detectors/repeat', { ...detectors, takeBatch: async (ledger) => ledger.read().some(({ kind }) => kind === 'repeat.scanned') ? [] : [fix] });
 named('agents/repeat-agents', { openAIProvider: () => null, repeatAgents: () => ({
   scout: async () => {
     log('scout');

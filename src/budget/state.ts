@@ -53,7 +53,7 @@ export function replay(entries: readonly LedgerEntry[]): State {
           (agent !== 'scout' && agent !== 'skeptic' && agent !== 'prover' && agent !== 'fixer')) corrupt();
       state.pending = { id, bugId, at, meter: agent === 'scout' || agent === 'skeptic' ? 'omega' : 'tirion' };
     } else if (kind === 'budget.settled') {
-      const { id, micros, failed, known } = fields;
+      const { id, micros, failed, known, reason } = fields;
       if (state.pending === undefined || state.pending.id !== id || typeof micros !== 'number' ||
           !Number.isSafeInteger(micros) || micros < 0 || typeof failed !== 'boolean' ||
           typeof known !== 'boolean' || (!known && (micros !== LIMITS.perCall || !failed))) corrupt();
@@ -62,7 +62,7 @@ export function replay(entries: readonly LedgerEntry[]): State {
       state.spentMicros += micros;
       if (bugId !== null) state.byBug.set(bugId, (state.byBug.get(bugId) ?? 0) + micros);
       if (micros > LIMITS.stopAfterCall) state.overrun = true;
-      state.failures = failed ? state.failures + 1 : 0;
+      if (reason !== 'declined') state.failures = failed ? state.failures + 1 : 0;
       if (state.failures === LIMITS.failures) {
         state.failures = 0;
         state.pauses += 1;

@@ -125,11 +125,12 @@ export function classify(candidate: unknown, batch: readonly ReviewFix[], reads:
   return { classification: 'functional', suspect: { id, source, cause, lesson, refutation, harm, proof, control, predictedWrong, expected } };
 }
 
-export function rank(suspects: readonly Suspect[]): Suspect[] {
-  const seen = new Set<string>();
-  let errorFamilies = 0;
+export function rank(suspects: readonly Suspect[], ranked: readonly Pick<Suspect, 'cause' | 'harm'>[] = []): Suspect[] {
+  const familyOf = (cause: string) => cause.toLowerCase().trim().replace(/\s+/g, ' ');
+  const seen = new Set(ranked.map(({ cause }) => familyOf(cause)));
+  let errorFamilies = ranked.filter(({ harm }) => harm === 'wrong-error').length;
   return [...suspects].sort((a, b) => ranks[a.harm] - ranks[b.harm]).filter(({ cause, harm }) => {
-    const family = cause.toLowerCase().trim().replace(/\s+/g, ' ');
+    const family = familyOf(cause);
     if (seen.has(family) || (harm === 'wrong-error' && errorFamilies >= 2)) return false;
     seen.add(family);
     if (harm === 'wrong-error') errorFamilies += 1;

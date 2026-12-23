@@ -72,6 +72,8 @@ export function createTirionWorker(budget: Budget, { command = localCommand, lau
     let result: Awaited<ReturnType<Launch>> | undefined;
     let parsed: ReturnType<typeof parse>;
     let sandbox: LocalSandbox | undefined;
+    let after: Snapshot | undefined;
+    let declined = false;
     const { policy } = reservation;
     try {
       sandbox = new LocalSandbox({ mode: 'local', root, inheritEnv: false });
@@ -96,12 +98,16 @@ export function createTirionWorker(budget: Budget, { command = localCommand, lau
         },
       });
       parsed = parse(result.stdout);
+      if ((result.exitCode === 0 || result.exitCode === 1) && isDeclineText(parsed?.finalText)) {
+        after = await gitSnapshot(root, command);
+        declined = after.head === before.head && after.staged.length === 0 && changedFiles(before, after).length === 0;
+      }
     } catch {
       // The launch may already have reached a provider. Settle conservatively below.
     } finally {
       try {
         budget.settle(reservation.id, {
-          outcome: result?.status === 'timed_out' ? 'timeout' : result?.exitCode === 0 && parsed?.successful ? 'success' : 'failure',
+          outcome: result?.status === 'timed_out' ? 'timeout' : declined ? 'declined' : result?.exitCode === 0 && parsed?.successful ? 'success' : 'failure',
           ...(parsed?.micros === undefined ? {} : { usage: { source: 'tirion', estimatedUsdMicros: parsed.micros } }),
         });
       } finally {
@@ -110,7 +116,7 @@ export function createTirionWorker(budget: Budget, { command = localCommand, lau
     }
 
     if (result?.exitCode === 75) interrupted.set(root, before);
-    const after = await gitSnapshot(root, command);
+    after ??= await gitSnapshot(root, command);
     const files = changedFiles(before, after);
     const details = {
       changedFiles: files,
@@ -121,7 +127,7 @@ export function createTirionWorker(budget: Budget, { command = localCommand, lau
     if (after.head !== before.head || after.staged.length > 0 || files.some((path) => !allowed.has(path) || after.files.get(path)?.startsWith('link:'))) {
       return { ...details, status: 'scope-violation', reason: 'Git detected an out-of-scope, staged, committed, or symlink change.' };
     }
-    if ((result?.exitCode === 0 || result?.exitCode === 1) && files.length === 0 && isDeclineText(parsed?.finalText)) {
+    if (declined && result?.status !== 'timed_out') {
       return { ...details, status: 'declined', reason: 'Tirion explicitly declined the task.' };
     }
     if (result?.exitCode !== 0 || !parsed?.successful) return { ...details, status: 'failed', reason: 'Tirion did not return a successful result.' };

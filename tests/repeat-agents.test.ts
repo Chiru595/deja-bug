@@ -49,7 +49,8 @@ it('runs an Omega Scout with only the reviewed tools and collects real tool-read
     expect(budget.summary()).toMatchObject({ reservedMicros: 0, spentMicros: 1_200 });
     generate.mockResolvedValueOnce({ content: '', decline: { kind: 'classifier_refusal', providerReason: 'refusal' } });
     await expect(scout()).rejects.toThrow('Provider reported a model refusal.');
-    expect(budget.summary()).toMatchObject({ reservedMicros: 0, spentMicros: 2_001_200 });
+    expect(budget.summary()).toMatchObject({ reservedMicros: 0, spentMicros: 2_001_200, pauses: 0 });
+    expect(ledger.read().at(-1)).toMatchObject({ kind: 'budget.settled', data: { known: false, reason: 'declined' } });
   } finally {
     budget.close();
     rmSync(temp, { recursive: true, force: true });

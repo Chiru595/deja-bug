@@ -112,7 +112,10 @@ Evidence is local under `evidence/`; this command does not run SonarQube, push
 target changes, or merge. Keep `runs/repeat-trial.lock` and its matching Omega
 checkpoint to resume. Completed stages come from ledger receipts; an interrupted
 stage restarts in a fresh detached worktree, leaving the old checkout untouched.
-The fake-backed CLI tests kill the process during both Prove and Fix.
+The fake-backed CLI tests kill the process during both Prove and Fix. A declined
+worker skips that candidate or batch without triggering the failure cooldown.
+The pilot advances through ranked candidates and reviewed batches until a fix
+is verified, no eligible work remains, or paid work is blocked.
 
 ### Tirion worker
 

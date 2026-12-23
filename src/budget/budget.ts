@@ -26,7 +26,7 @@ export type Decision =
 
 export type FreeWork = 'rerun-guards' | 'full-suite' | 'check-flakes' | 'check-sonar' | 'rebuild-report';
 export interface Settlement {
-  outcome: 'success' | 'failure' | 'timeout';
+  outcome: 'success' | 'failure' | 'timeout' | 'declined';
   usage?: Usage;
 }
 
@@ -120,7 +120,7 @@ export class Budget {
     const outcome = at >= state.pending.at + AI_POLICY.timeoutMs ? 'timeout' : settlement.outcome;
     // Reject usage from the wrong meter instead of treating it as a cheaper call.
     const cost = settlement.usage?.source === state.pending.meter ? usageCost(settlement.usage) : undefined;
-    this.writeSettlement(id, at, outcome !== 'success', cost, outcome);
+    this.writeSettlement(id, at, (outcome === 'failure' || outcome === 'timeout'), cost, outcome);
   }
 
   private writeSettlement(id: string, at: number, failed: boolean, cost: number | undefined, reason: string): void {
