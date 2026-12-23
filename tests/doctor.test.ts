@@ -26,7 +26,7 @@ afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 describe('doctor prerequisites', () => {
   it('passes locally and preserves a path with spaces as one Git argument', async () => {
     const probe = vi.fn(goodProbe);
-    const checks = await doctor({ cwd, env, probe, nodeVersion: '26.0.0' });
+    const checks = await doctor({ cwd, env, probe, nodeVersion: '22.18.0' });
     expect(checks.filter((check) => !check.ok)).toEqual([]);
     expect(probe).toHaveBeenCalledTimes(5);
     expect(probe).toHaveBeenCalledWith('git', ['-C', resolve(cwd, 'Mealie checkout'), 'rev-parse', '--is-inside-work-tree']);
@@ -44,7 +44,7 @@ describe('doctor prerequisites', () => {
 
   it('reports every failed prerequisite without leaking probe output', async () => {
     const checks = await doctor({
-      cwd, env: {}, nodeVersion: '25.9.0',
+      cwd, env: {}, nodeVersion: '22.17.9',
       probe: (file, args) => Promise.resolve(file === 'docker' ? 'windows' : args[0] === '-C' ? 'private output' : undefined),
     });
     expect(checks.filter((check) => !check.ok).map((check) => check.name)).toEqual([

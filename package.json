@@ -7,19 +7,21 @@
     "deja": "./dist/cli.js"
   },
   "engines": {
-    "node": ">=26"
+    "node": ">=22.18"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "deja": "node dist/cli.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
+    "pretest": "npm run build",
     "test": "vitest run",
+    "precoverage": "npm run build",
     "coverage": "vitest run --coverage"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
-    "@types/node": "^24.0.0",
+    "@types/node": "^22.18.0",
     "@vitest/coverage-v8": "^4.0.0",
     "eslint": "^10.0.0",
     "typescript": "~5.9.3",

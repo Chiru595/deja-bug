@@ -25,7 +25,7 @@ The first target is a fork of [Mealie](https://github.com/mealie-recipes/mealie)
 
 ## Developer setup
 
-Use Node.js 26 or later and npm. From the repository root:
+Use Node.js 22.18 or later and npm. From the repository root:
 
 ```text
 npm ci
@@ -47,6 +47,21 @@ values take precedence over `.env`. Doctor exits with status `1` if any local ch
 fails and does not print secret values. It does not validate remote credentials or
 permissions, run a scanner, or make AI calls. Before an actual run, verify GitHub,
 OpenAI, and both SonarQube Cloud projects separately.
+
+### Local budget ledger
+
+The ledger and budget are library modules; they do not start agents. Give all
+processes for the same night the same on-disk ledger path, such as
+`runs/night-budget.lock`. This SQLite file also holds the exclusive writer lock.
+Keep it across restarts. A reservation without a settlement is charged at $2
+when the ledger is reopened. An independent reader can inspect entries while the
+writer is running. Node 22 may print an experimental warning for `node:sqlite`.
+
+A denied reservation returns immediately so callers can drop an over-budget bug
+or do free work when the run is capped or paused. A granted reservation includes
+the model, request and input limits, and deadline that a
+future worker must enforce before and during a provider call. Budget accounting
+uses actual reported cost; an unexpected per-call overrun stops further paid work.
 
 ### SonarQube Cloud
 

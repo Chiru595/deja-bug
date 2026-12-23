@@ -93,11 +93,13 @@ export async function doctor({
     targetPath === undefined ? undefined : probe('git', ['-C', targetPath, 'rev-parse', '--is-inside-work-tree']),
   ]);
 
+  const [major = 0, minor = 0] = nodeVersion.split('.').map(Number);
+  const supportedNode = major > 22 || (major === 22 && minor >= 18);
   const variables = [
     'OPENAI_API_KEY', 'SONAR_TOKEN', 'SONAR_ORGANIZATION', 'SONAR_PROJECT_KEY', 'SONAR_PROJECT_KEY_TARGET',
   ];
   return [
-    result('Node.js', Number(nodeVersion.split('.')[0]) >= 26, 'Node.js 26 or newer.', 'Install Node.js 26 or newer.'),
+    result('Node.js', supportedNode, 'Node.js 22.18 or newer.', 'Install Node.js 22.18 or newer.'),
     result('Git', git !== undefined, 'Available.', 'Install Git or add it to PATH.'),
     result('Docker', docker === 'linux', 'Linux Docker daemon reachable.', 'Start Docker with Linux containers and check that docker info succeeds.'),
     result('GitHub CLI', github !== undefined, 'Available.', 'Install gh or add it to PATH.'),

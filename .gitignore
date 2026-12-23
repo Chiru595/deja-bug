@@ -14,6 +14,10 @@ coverage/
 .scannerwork/
 *.tmp
 
+# local budget ledgers and their SQLite recovery journals
+runs/*.lock
+runs/*.lock-journal
+
 # agent working folders
 worktrees/
 .omega/
