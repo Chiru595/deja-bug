@@ -40,7 +40,11 @@ export class Budget {
   private constructor(private readonly ledger: Ledger, private readonly now: () => number) {}
 
   static open(path: string, now = Date.now): Budget {
-    const ledger = Ledger.open(path);
+    return Budget.fromLedger(Ledger.open(path), now);
+  }
+
+  /** Start or recover a budget, taking ownership of the already locked ledger. */
+  static fromLedger(ledger: Ledger, now = Date.now): Budget {
     const budget = new Budget(ledger, now);
     try {
       const state = budget.state();

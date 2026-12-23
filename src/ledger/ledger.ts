@@ -100,6 +100,18 @@ export class Ledger {
     return read(this.db);
   }
 
+  /** Group synchronous appends that must either all survive or all roll back. */
+  transaction(write: () => void): void {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      write();
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
   close(): void {
     try {
       this.db.prepare('DELETE FROM writer WHERE slot = 1 AND pid = ? AND start_time = ?').run(process.pid, this.start);

@@ -66,6 +66,15 @@ uses actual reported cost. Calls above $2 get a ledger warning, and a call above
 $6 stops paid work for the night. For a bug, the $3 threshold uses settled cost
 only. A Scout call can cover at most three past fixes or PRs.
 
+### Fake-worker workflow
+
+`src/workflow/omega.ts` exports `runFakeWorkflow` and `resumeFakeWorkflow` for a
+single synthetic suspect. Keep the ledger and checkpoint paths between processes.
+Omega checkpoints are written to a sibling temporary file and renamed into place;
+the ledger commits each completed step receipt together with its budget settlement.
+The fake workers do not contact providers, edit the target, run a real quality gate,
+or merge a PR. The SIGKILL integration test is in `tests/workflow-crash.test.ts`.
+
 ### SonarQube Cloud
 
 Disable automatic analysis for the project and generate coverage before scanning.
