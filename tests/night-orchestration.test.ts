@@ -65,7 +65,7 @@ it('starts a fresh named ten-minute trial with Odd One Out and Promise first', a
   expect(await runNight(cwd, 'trial', vi.fn())).toBe(0);
   expect(mocks.execute.mock.calls.slice(0, 3).map(([work]) => work.question)).toEqual(['odd-one-out', 'promise', 'repeat']);
   expect(readLedger(nightLedger(cwd, 'trial')).find(({ kind }) => kind === 'night.started'))
-    .toMatchObject({ data: { trialPriority: true, mergeAllowed: false, deadline: epoch + 600_000 } });
+    .toMatchObject({ data: { trialPriority: 'alternating', mergeAllowed: false, deadline: epoch + 600_000 } });
 });
 
 function interrupt(digest = 'same') {

@@ -13,12 +13,18 @@ export type NightQuestion = typeof firstRound[number] | typeof secondRound[numbe
 export interface NightItem { id: string; calculation: Calculation; question: NightQuestion; round: 1 | 2 }
 export interface ItemOutcome { status: 'no-suspect' | 'needs_you' | 'dropped' | 'skipped' | 'fixed' | 'gated' | 'merged' | 'gate-unavailable' | 'failed'; reason: string; pr?: number }
 
-export function buildNightQueue(scope: Calculations, trialPriority = false): NightItem[] {
-  const order = trialPriority ? (['odd-one-out', 'promise', 'repeat'] as const) : firstRound;
-  return [...order, ...secondRound].flatMap((question, index) => [...scope.functions.values()].map((calculation) => ({
-    round: index < firstRound.length ? 1 as const : 2 as const, question, calculation,
+export function buildNightQueue(scope: Calculations, trialPriority: boolean | 'alternating' = false): NightItem[] {
+  const calculations = [...scope.functions.values()];
+  const item = (question: NightQuestion, round: NightItem['round'], calculation: Calculation): NightItem => ({
+    round, question, calculation,
     id: createHash('sha256').update(`${question}:${calculationId(calculation)}`).digest('hex').slice(0, 16),
-  })));
+  });
+  const group = (questions: readonly NightQuestion[], round: NightItem['round']) =>
+    questions.flatMap((question) => calculations.map((calculation) => item(question, round, calculation)));
+  const initial = trialPriority === 'alternating'
+    ? [...calculations.flatMap((calculation) => [item('odd-one-out', 1, calculation), item('promise', 1, calculation)]), ...group(['repeat'], 1)]
+    : group(trialPriority ? ['odd-one-out', 'promise', 'repeat'] : firstRound, 1);
+  return [...initial, ...group(secondRound, 2)];
 }
 
 export async function readNightFixes(cwd: string): Promise<Fix[]> {

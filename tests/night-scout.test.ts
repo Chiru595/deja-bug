@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
+import { NightScoutFormatError } from '../src/agents/repeat-agents.js';
 import type { ScoutResult } from '../src/agents/repeat-agents.js';
 import { format, security, unclear } from '../src/detectors/calculation.js';
 import type { CalculationFinding } from '../src/detectors/calculation.js';
@@ -40,6 +41,19 @@ it('sends the first format code only once and logs the cost and outcome of both 
     trial.screen.mockReturnValueOnce(format('quote-not-found'));
     await trial.run();
     expect(trial.invoke.mock.calls).toEqual([[undefined], ['quote-not-found'], [undefined]]);
+  } finally { trial.close(); }
+});
+
+it('allows one malformed-envelope correction but records and fails if both envelopes are malformed', async () => {
+  const trial = setup();
+  try {
+    trial.invoke.mockRejectedValueOnce(new NightScoutFormatError()).mockRejectedValueOnce(new NightScoutFormatError());
+    await expect(trial.run()).rejects.toThrow('Invalid night Scout result.');
+    expect(trial.invoke.mock.calls).toEqual([[undefined], ['response-invalid']]);
+    expect(trial.screen).not.toHaveBeenCalled();
+    expect(trial.ledger.read().filter(({ kind }) => kind === 'night.scout-screen').map(({ data }) => data)).toMatchObject([
+      { attempt: 1, reasonCode: 'response-invalid' }, { attempt: 2, reasonCode: 'response-invalid' },
+    ]);
   } finally { trial.close(); }
 });
 

@@ -21,6 +21,10 @@ it('queues each question in manifest order, with unique stable IDs', () => {
   const trial = buildNightQueue(scope, true);
   expect([...new Set(trial.map(({ question }) => question))]).toEqual(['odd-one-out', 'promise', 'repeat', ...secondRound]);
   expect(new Set(trial.map(({ id }) => id))).toEqual(new Set(queue.map(({ id }) => id)));
+  const fresh = buildNightQueue(scope, 'alternating');
+  expect(fresh.slice(0, 4).map(({ question }) => question)).toEqual(['odd-one-out', 'promise', 'odd-one-out', 'promise']);
+  expect(fresh[0]?.calculation).toBe(fresh[1]?.calculation);
+  expect(new Set(fresh.map(({ id }) => id))).toEqual(new Set(queue.map(({ id }) => id)));
 });
 
 it('reads older sources only after exact owner approval and de-duplicates commits', async () => {

@@ -81,7 +81,8 @@ export async function runNight(cwd: string, mode: NightMode, print: (line: strin
       const at = start?.at ?? Date.now();
       const deadline = at + plans[mode].duration;
       const mergeAllowed = mode === 'night' || (process.env.DEJA_TRIAL_NO_MERGE !== '1' && (!start || (object(saved) && saved.mergeAllowed === true)));
-      const trialPriority = mode === 'trial' && (!start || (object(saved) && saved.trialPriority === true));
+      const trialPriority = mode === 'trial' && (!start || (object(saved) && saved.trialPriority === 'alternating')
+        ? 'alternating' : object(saved) && saved.trialPriority === true);
       if (!start) ledger.append('night.started', { runId, mode, deadline, mergeAllowed, trialPriority }, at);
       if (!mergeAllowed) log(`${new Date().toISOString()} | trial | PR merges disabled`);
       log(`${new Date().toISOString()} | ${mode} | ${resume ? 'resume' : 'start'}`);

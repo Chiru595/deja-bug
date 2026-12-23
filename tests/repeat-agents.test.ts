@@ -105,6 +105,8 @@ it('runs an Omega Scout with only the reviewed tools and collects real tool-read
     }
     generate.mockResolvedValueOnce({ content: '{"suspects":[{},{}]}', usage });
     await expect(runner.nightScout({ ...evidence, batch: [] })).rejects.toThrow('Invalid night Scout result.');
+    generate.mockResolvedValueOnce({ content: '{"suspects":[{}, {"classification":"security"}]}', usage });
+    await expect(runner.nightScout({ ...evidence, batch: [] })).resolves.toMatchObject({ suspects: [{ classification: 'security' }] });
     await expect(repeatAgents(provider, ledger, budget, 0).nightScout(evidence)).rejects.toThrow('Night deadline reached.');
   } finally {
     budget.close();

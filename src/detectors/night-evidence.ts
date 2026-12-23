@@ -40,11 +40,16 @@ function exercise(question: NightItem['question'], args: unknown): boolean {
   }
 }
 
+export function nightSecurityClaim(candidate: unknown, question: NightItem['question']): boolean {
+  return object(candidate) && (candidate.classification === 'security' ||
+    (typeof candidate.reason === 'string' && securityClaim.test(candidate.reason)) ||
+    (question !== 'repeat' && question !== 'odd-one-out' && typeof candidate.quote === 'string' && securityClaim.test(candidate.quote)));
+}
+
 export function screenNight(candidate: unknown, evidence: NightEvidence, scope: Calculations, functionReads: ReadonlySet<string>,
   sourceReads: ReadonlySet<string>): CalculationFinding {
   if (!object(candidate)) return format('candidate-invalid');
-  if (candidate.classification === 'security' || (typeof candidate.reason === 'string' && securityClaim.test(candidate.reason)) ||
-      (evidence.item.question !== 'repeat' && evidence.item.question !== 'odd-one-out' && typeof candidate.quote === 'string' && securityClaim.test(candidate.quote))) return security();
+  if (nightSecurityClaim(candidate, evidence.item.question)) return security();
   if (candidate.classification === 'unclear') return unclear('unclear');
   const { item, batch, claims } = evidence;
   if (candidate.function !== item.calculation.function) return unclear('function-out-of-scope');

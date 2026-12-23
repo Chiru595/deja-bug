@@ -67,7 +67,7 @@ export async function readCalculations(path: string, approved: ApprovedScope) {
 }
 
 export type Calculations = Awaited<ReturnType<typeof readCalculations>>;
-export type FormatReason = 'candidate-invalid' | 'classification-invalid' | 'reason-missing' | 'reason-too-long' | 'reason-format' |
+export type FormatReason = 'response-invalid' | 'candidate-invalid' | 'classification-invalid' | 'reason-missing' | 'reason-too-long' | 'reason-format' |
   'arguments-invalid' | 'arguments-arity' | 'arguments-not-one-difference' | 'results-identical' | 'result-missing' | 'data-too-large' |
   'quote-missing' | 'quote-size' | 'quote-not-found' | 'peers-invalid' | 'source-invalid' | 'input-kind';
 export type RejectionReason = FormatReason | 'unclear' | 'function-out-of-scope' | 'function-unread' | 'source-unread' | 'peers-unread' | 'data-unsafe';

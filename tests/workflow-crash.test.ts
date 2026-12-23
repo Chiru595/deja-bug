@@ -14,7 +14,8 @@ function readEvent(child: Child, exit: Promise<unknown[]>): Promise<unknown> {
   return Promise.race([
     once(child, 'message').then(([message]) => message as unknown),
     exit.then(() => { throw new Error('Workflow child exited before sending its event.'); }),
-    once(AbortSignal.timeout(12_000), 'abort').then(() => { throw new Error('Workflow child timed out.'); }),
+    // Each child cold-starts Omega, which can take more than 12 seconds on Windows.
+    once(AbortSignal.timeout(30_000), 'abort').then(() => { throw new Error('Workflow child timed out.'); }),
   ]);
 }
 
@@ -64,4 +65,4 @@ it('kills an Omega process during fix, resumes only unfinished work, and keeps i
     await stop(first);
     rmSync(directory, { recursive: true, force: true });
   }
-}, 30_000);
+}, 75_000);
