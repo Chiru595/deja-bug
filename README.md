@@ -43,7 +43,12 @@ hours, and `deja run --minutes 10` runs the isolated ten-minute trial with a
 $5 admission limit. `deja run --once` still starts the bounded Repeat pilot.
 `deja resume` continues the interrupted run; `deja report` reads the night
 ledger and `deja report --trial` reads the separate trial ledger. Logs and
-reports are in `runs/night-shift.*` and `runs/night-trial.*`.
+reports are in `runs/night-shift.*` and `runs/night-trial.*`. To leave the
+configured checkout untouched, set `DEJA_OWNED_FORK` to the name of a checkout
+under `worktrees/`. It must have the same configured fork as its origin. Use
+the same setting when resuming. Set `DEJA_TRIAL_NO_MERGE=1` before the trial
+if the trial should publish and scan its PRs but leave them open. That setting
+is retained in the trial ledger on resume.
 
 For `deja doctor`, copy `.env.example` to `.env` and fill in the values, install
 Git, GitHub CLI and Tirion, start a Linux Docker daemon, and set `target.path` in

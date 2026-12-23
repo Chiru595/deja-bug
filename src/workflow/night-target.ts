@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { readFile, realpath } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { inspectCalculation } from '../detectors/calculation-ast.js';
 import { readCalculations } from '../detectors/calculation.js';
@@ -31,6 +31,15 @@ export async function fetchNightHead(repo: string, fork: string, command: LocalC
   return sha;
 }
 
+export async function nightSourcePath(cwd: string, configured: string, owned?: string): Promise<string> {
+  if (!owned) return resolve(cwd, configured);
+  if (!/^[\w-]+$/.test(owned)) throw new Error('DEJA_OWNED_FORK must name one checkout under worktrees/.');
+  const workspace = await realpath(cwd);
+  const root = await realpath(join(workspace, 'worktrees', owned));
+  if (dirname(root) !== join(workspace, 'worktrees')) throw new Error('The owned fork checkout resolves outside worktrees/.');
+  return root;
+}
+
 export async function nightTarget(cwd: string, deadline: number, pinned?: string, local: LocalCommand = localCommand) {
   const command = boundedCommand(local, deadline);
   const config: unknown = JSON.parse(await readFile(join(cwd, 'deja.config.json'), 'utf8'));
@@ -40,7 +49,7 @@ export async function nightTarget(cwd: string, deadline: number, pinned?: string
     throw new Error('Invalid fork or night branch in deja.config.json.');
   }
   const { fork } = target;
-  const repo = resolve(cwd, target.path);
+  const repo = await nightSourcePath(cwd, target.path, process.env.DEJA_OWNED_FORK);
   const origin = await command('git', ['remote', 'get-url', 'origin'], { cwd: repo, timeout: 10_000 });
   if (origin.exitCode !== 0 || origin.stdout.trim().replace(/\.git$/, '') !== `https://github.com/${fork}`) {
     throw new Error('The local target origin does not match the configured fork.');

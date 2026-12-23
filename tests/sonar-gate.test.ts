@@ -50,7 +50,7 @@ it.each(['passed', 'failed', 'gate-unavailable'] as const)('only merges a passin
   const ledger = Ledger.open(join(root, 'gate.lock'));
   try {
     const repair = vi.fn(async () => true);
-    const merge = vi.fn<GateWork['merge']>(async () => {});
+    const merge = vi.fn<NonNullable<GateWork['merge']>>(async () => {});
     const heads = ['a', 'b', 'c'].map((letter) => ({ ...pull, sha: letter.repeat(40) }));
     const publish = vi.fn<GateWork['publish']>(async () => heads.shift() ?? pull);
     const scan = vi.fn<GateWork['scan']>(async (): Promise<GateVerdict> => {
@@ -69,6 +69,21 @@ it.each(['passed', 'failed', 'gate-unavailable'] as const)('only merges a passin
     const count = publish.mock.calls.length;
     expect(await gateFix(ledger, id, pull.fork, { publish, scan, repair, merge })).toEqual(result);
     expect(publish).toHaveBeenCalledTimes(count);
+  } finally {
+    ledger.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('records a passed trial gate without merging', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'trial gate '));
+  const ledger = Ledger.open(join(root, 'trial.lock'));
+  try {
+    expect(await gateFix(ledger, id, pull.fork, {
+      publish: async () => pull,
+      scan: async () => ({ status: 'passed', analysisId: 'trial' }),
+      repair: async () => { throw new Error('No repair needed'); },
+    })).toMatchObject({ status: 'gated', pr: pull.number });
   } finally {
     ledger.close();
     rmSync(root, { recursive: true, force: true });

@@ -6,6 +6,20 @@ import { Budget } from '../src/budget/budget.js';
 import { Ledger } from '../src/ledger/ledger.js';
 import { nightLedger, outstandingNight, showNightReport } from '../src/workflow/night-report.js';
 import { nightSchedule } from '../src/workflow/run-night.js';
+import { nightSourcePath } from '../src/workflow/night-target.js';
+
+it('accepts a workspace-owned fork checkout but not paths escaping its directory', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'deja-source-'));
+  try {
+    const owned = join(directory, 'worktrees', 'night-fork');
+    mkdirSync(owned, { recursive: true });
+    expect(await nightSourcePath(directory, 'configured')).toBe(join(directory, 'configured'));
+    expect(await nightSourcePath(directory, 'configured', 'night-fork')).toBe(owned);
+    await expect(nightSourcePath(directory, 'configured', '../night-fork')).rejects.toThrow('one checkout');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 it('does free work after spending is blocked, and waits without recording idle time as work', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'deja-night-'));

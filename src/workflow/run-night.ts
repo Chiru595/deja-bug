@@ -76,7 +76,9 @@ export async function runNight(cwd: string, mode: NightMode, print: (line: strin
       const runId = object(saved) && typeof saved.runId === 'string' ? saved.runId : randomUUID();
       const at = start?.at ?? Date.now();
       const deadline = at + plans[mode].duration;
-      if (!start) ledger.append('night.started', { runId, mode, deadline }, at);
+      const mergeAllowed = mode === 'night' || (process.env.DEJA_TRIAL_NO_MERGE !== '1' && (!start || (object(saved) && saved.mergeAllowed === true)));
+      if (!start) ledger.append('night.started', { runId, mode, deadline, mergeAllowed }, at);
+      if (!mergeAllowed) log(`${new Date().toISOString()} | trial | PR merges disabled`);
       log(`${new Date().toISOString()} | ${mode} | ${resume ? 'resume' : 'start'}`);
       let status = 'completed';
       let reason = 'deadline reached';
@@ -99,7 +101,7 @@ export async function runNight(cwd: string, mode: NightMode, print: (line: strin
           const history = await nightHistory(ledger, repo, fixes, calculations, current, command, deadline);
           const agents = repeatAgents(openAIProvider(target.key), ledger, budget, deadline);
           const queue = buildNightQueue(calculations);
-          const execute = nightExecutor({ ...target, cwd, runId, ledger, budget, history, agents, deadline, progress: log });
+          const execute = nightExecutor({ ...target, cwd, runId, ledger, budget, history, agents, deadline, mergeAllowed, progress: log });
           const blocked = () => budget.paidBlock();
           const paid = () => runNightQueue({ ledger, queue, execute, progress: log,
             spend: () => budget.summary().spentMicros, stop: () => Date.now() >= deadline ? 'deadline reached' : blocked()?.reason });

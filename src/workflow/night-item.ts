@@ -29,7 +29,7 @@ import { promiseSources } from './night-sources.js';
 import { runRepeatFlow } from './repeat-flow.js';
 
 interface Options {
-  cwd: string; repo: string; fork: string; commit: string; runId: string; deadline: number;
+  cwd: string; repo: string; fork: string; commit: string; runId: string; deadline: number; mergeAllowed: boolean;
   ledger: Ledger; budget: Budget; scope: ApprovedScope; calculations: Calculations; history: ReviewFix[];
   current: Readonly<Record<string, string>>; command: LocalCommand; env: Readonly<Record<string, string | undefined>>;
   agents: ReturnType<typeof repeatAgents>; progress: (line: string) => void;
@@ -64,7 +64,7 @@ export function nightExecutor(options: Options) {
     const docker = await dockerProofAdapter(root, command);
     const scan = sonarGate({ token: env.SONAR_TOKEN ?? '', organization: env.SONAR_ORGANIZATION ?? '', project: env.SONAR_PROJECT_KEY_TARGET ?? '', command });
     const result = await gateFix(ledger, item.id, fork, {
-      publish: publisher.publish, merge: publisher.merge,
+      publish: publisher.publish, ...(options.mergeAllowed ? { merge: publisher.merge } : {}),
       scan: async (pull) => {
         await rm(join(root, '.scannerwork'), { recursive: true, force: true });
         try {

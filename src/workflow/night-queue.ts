@@ -11,7 +11,7 @@ export const firstRound = ['repeat', 'promise', 'odd-one-out'] as const;
 export const secondRound = ['blank-or-missing', 'zero-or-small', 'list', 'repeated', 'valid-format', 'non-english'] as const;
 export type NightQuestion = typeof firstRound[number] | typeof secondRound[number];
 export interface NightItem { id: string; calculation: Calculation; question: NightQuestion; round: 1 | 2 }
-export interface ItemOutcome { status: 'no-suspect' | 'needs_you' | 'dropped' | 'skipped' | 'fixed' | 'merged' | 'gate-unavailable' | 'failed'; reason: string; pr?: number }
+export interface ItemOutcome { status: 'no-suspect' | 'needs_you' | 'dropped' | 'skipped' | 'fixed' | 'gated' | 'merged' | 'gate-unavailable' | 'failed'; reason: string; pr?: number }
 
 export function buildNightQueue(scope: Calculations): NightItem[] {
   return [...firstRound, ...secondRound].flatMap((question, index) => [...scope.functions.values()].map((calculation) => ({

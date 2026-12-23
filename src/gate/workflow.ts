@@ -3,13 +3,13 @@ import type { Json, Ledger } from '../ledger/ledger.js';
 import { validPull } from './sonar.js';
 import type { GateVerdict, PullHead, SonarIssue } from './sonar.js';
 
-export type GateResult = { status: 'merged' | 'gate-unavailable' | 'dropped'; reason: string; pr?: number };
+export type GateResult = { status: 'merged' | 'gated' | 'gate-unavailable' | 'dropped'; reason: string; pr?: number };
 export interface GateWork {
   publish(repair: boolean): Promise<PullHead>;
   scan(pull: PullHead): Promise<GateVerdict>;
   /** Must re-check the function-body restriction and all proof conditions before returning true. */
   repair(issues: readonly SonarIssue[]): Promise<boolean>;
-  merge(pull: PullHead): Promise<void>;
+  merge?(pull: PullHead): Promise<void>;
 }
 
 /** Do not retry an interrupted paid repair, and never merge against an older PR head. */
@@ -47,6 +47,7 @@ export async function gateFix(ledger: Ledger, key: string, expectedFork: string,
       }
       if (verdict.status === 'gate-unavailable') return finish('gate-unavailable', verdict.reason);
       if (verdict.status === 'passed') {
+        if (!work.merge) return finish('gated', 'SonarQube passed on the exact PR head; the trial left the PR open.');
         await work.merge(pull);
         return finish('merged', 'SonarQube passed on the exact PR head.');
       }
