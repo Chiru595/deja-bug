@@ -1,0 +1,25 @@
+{
+  "target": {
+    "path": "../mealie",
+    "fork": "Chiru595/mealie",
+    "branch": "dejabug-night",
+    "startCommit": "210623ee"
+  },
+  "limits": {
+    "nightUsd": 40,
+    "absoluteUsd": 50,
+    "perBugUsd": 3,
+    "perCallUsd": 2,
+    "modelRequestsPerCall": 40,
+    "callTimeoutSeconds": 900,
+    "hourlyUsd": 7,
+    "consecutiveFailures": 5,
+    "pauseMinutes": 20,
+    "maxPauses": 3,
+    "maxTestContainers": 3,
+    "testContainerMemory": "1200m"
+  },
+  "testCommands": {
+    "file": ["uv", "run", "--no-sync", "--offline", "pytest", "{file}", "-q", "-rA", "--tb=short", "-p", "no:cacheprovider"]
+  }
+}

@@ -23,6 +23,46 @@ reason, and a matching control test passes.
 
 The first target is a fork of [Mealie](https://github.com/mealie-recipes/mealie), an open-source recipe app.
 
+## Developer setup
+
+Use Node.js 26 or later and npm. From the repository root:
+
+```text
+npm ci
+npm run lint
+npm run typecheck
+npm run coverage
+npm run build
+npm run deja -- doctor
+```
+
+`npm run test` runs the tests without coverage. `npm run coverage` also writes
+`coverage/lcov.info`. To use `deja` directly, make the binary available with
+`npm link` after building. `run`, `resume`, and `report` are reserved, not implemented yet.
+
+For `deja doctor`, copy `.env.example` to `.env` and fill in the values, install
+Git, GitHub CLI and Tirion, start a Linux Docker daemon, and set `target.path` in
+`deja.config.json` if the Mealie checkout is not at `../mealie`. Process environment
+values take precedence over `.env`. Doctor exits with status `1` if any local check
+fails and does not print secret values. It does not validate remote credentials or
+permissions, run a scanner, or make AI calls. Before an actual run, verify GitHub,
+OpenAI, and both SonarQube Cloud projects separately.
+
+### SonarQube Cloud
+
+Disable automatic analysis for the project and generate coverage before scanning.
+Run the SonarScanner CLI from the repository root with `SONAR_TOKEN` in its process
+environment and `sonar.host.url`, `sonar.organization`, and `sonar.projectKey` set
+to the Cloud instance, organization, and **this repo's** project key. For example,
+with the variables already set in PowerShell:
+
+```powershell
+sonar-scanner '-Dsonar.host.url=https://sonarcloud.io' "-Dsonar.organization=$env:SONAR_ORGANIZATION" "-Dsonar.projectKey=$env:SONAR_PROJECT_KEY"
+```
+
+The scanner reads `coverage/lcov.info` and waits for the quality gate using
+`sonar-project.properties`. It does not load `.env` automatically.
+
 ## Other AI tools used
 Tirion is the main tool and writes the project code. Claude and Claude Code were used for research,
 planning, feasibility checks and the first setup documents. Details: [docs/BUILT_WITH.md](docs/BUILT_WITH.md).

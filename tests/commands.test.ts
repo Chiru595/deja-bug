@@ -1,0 +1,47 @@
+import { describe, expect, it, vi } from 'vitest';
+import { runCli } from '../src/commands.js';
+
+function setup() {
+  const out = vi.fn();
+  const err = vi.fn();
+  const runDoctor = vi.fn(async () => [{ name: 'Docker', ok: true, detail: 'Ready.' }]);
+  return { out, err, runDoctor };
+}
+
+describe('deja CLI', () => {
+  it.each([[], ['-h'], ['--help'], ['doctor', '-h'], ['doctor', '--help']])('shows help for %j without probing', async (...args) => {
+    const options = setup();
+    expect(await runCli(args, options)).toBe(0);
+    expect(options.out).toHaveBeenCalledWith(expect.stringContaining('Usage: deja'));
+    expect(options.runDoctor).not.toHaveBeenCalled();
+  });
+
+  it('prints passing checks and returns zero', async () => {
+    const options = setup();
+    expect(await runCli(['doctor'], options)).toBe(0);
+    expect(options.out.mock.calls).toEqual([['[OK] Docker: Ready.'], ['Doctor: all local checks passed.']]);
+  });
+
+  it('prints failing checks and returns one', async () => {
+    const options = setup();
+    options.runDoctor.mockResolvedValue([{ name: 'Docker', ok: false, detail: 'Start Docker.' }]);
+    expect(await runCli(['doctor'], options)).toBe(1);
+    expect(options.out.mock.calls).toEqual([['[FAIL] Docker: Start Docker.'], ['Doctor: 1 local check(s) failed.']]);
+  });
+
+  it('does not echo unexpected errors', async () => {
+    const options = setup();
+    options.runDoctor.mockRejectedValue(new Error('sensitive details'));
+    expect(await runCli(['doctor'], options)).toBe(1);
+    expect(options.err.mock.calls).toEqual([['Doctor: could not complete the checks.']]);
+  });
+
+  it.each([['doctor', 'extra'], ['unknown'], ['run'], ['resume'], ['report'], ['--help', 'extra']])(
+    'rejects unavailable or invalid arguments %j without probing', async (...args) => {
+      const options = setup();
+      expect(await runCli(args, options)).toBe(2);
+      expect(options.err).toHaveBeenCalledOnce();
+      expect(options.runDoctor).not.toHaveBeenCalled();
+    },
+  );
+});
