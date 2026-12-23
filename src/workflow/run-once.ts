@@ -7,6 +7,8 @@ import { openAIProvider, repeatAgents } from '../agents/repeat-agents.js';
 import { Budget } from '../budget/budget.js';
 import { noteMethod, object, parserFile, parserTest, readAllowlist, takeBatch } from '../detectors/repeat.js';
 import { Ledger } from '../ledger/ledger.js';
+import type { Json } from '../ledger/ledger.js';
+import type { ReviewFix } from '../detectors/repeat.js';
 import { localCommand } from '../local-command.js';
 import { dockerProofAdapter } from '../proof/docker.js';
 import { createTirionWorker } from '../workers/tirion.js';
@@ -14,9 +16,11 @@ import { runRepeatFlow } from './repeat-flow.js';
 
 const CAP = 8_000_000;
 
-export async function runOnce(cwd: string, progress: (line: string) => void): Promise<number> {
+export async function runOnce(cwd: string, progress: (line: string) => void, resume = false): Promise<number> {
   const started = Date.now();
-  const runId = randomUUID();
+  let runId: string | undefined;
+  let runStart = started;
+  let before = 0;
   const runs = join(cwd, 'runs');
   const outputs = join(cwd, 'evidence');
   const worktrees = join(cwd, 'worktrees');
@@ -24,11 +28,29 @@ export async function runOnce(cwd: string, progress: (line: string) => void): Pr
   await mkdir(runs, { recursive: true });
   const ledger = Ledger.open(join(runs, 'repeat-trial.lock'));
   const budget = Budget.fromLedger(ledger, Date.now, CAP);
-  const before = budget.summary().spentMicros;
   let final = 'failed';
+  let completed = false;
   try {
-    if (ledger.read().filter(({ kind }) => kind === 'repeat.run').length >= 2) throw new Error('The two-run trial limit has been reached.');
-    ledger.append('repeat.run', { runId });
+    const entries = ledger.read();
+    const runsStarted = entries.filter(({ kind }) => kind === 'repeat.run');
+    const active = runsStarted.findLast(({ data }) => object(data) && typeof data.runId === 'string' &&
+      !entries.some((entry) => entry.kind === 'repeat.result' && object(entry.data) && entry.data.runId === data.runId));
+    const outstanding = active?.data;
+    if (resume) {
+      if (!active || !object(outstanding) || typeof outstanding.runId !== 'string' ||
+          !/^[0-9a-f-]{36}$/.test(outstanding.runId) || typeof outstanding.spent !== 'number') {
+        throw new Error('No interrupted Repeat run can be resumed.');
+      }
+      runId = outstanding.runId;
+      runStart = active.at;
+      before = outstanding.spent;
+    } else {
+      if (active) throw new Error('An interrupted Repeat run exists; use deja resume.');
+      if (runsStarted.length >= 2) throw new Error('The two-run trial limit has been reached.');
+      runId = randomUUID();
+      before = budget.summary().spentMicros;
+      ledger.append('repeat.run', { runId, spent: before }, started);
+    }
     const key = parseEnv(await readFile(join(cwd, '.env'), 'utf8')).OPENAI_API_KEY?.trim();
     if (!key) throw new Error('OPENAI_API_KEY is not configured in .env.');
     const config: unknown = JSON.parse(await readFile(join(cwd, 'deja.config.json'), 'utf8'));
@@ -42,17 +64,34 @@ export async function runOnce(cwd: string, progress: (line: string) => void): Pr
     if (remote.exitCode !== 0 || remote.stdout.trim().replace(/\.git$/, '') !== `https://github.com/${target.fork}`) {
       throw new Error('The local target origin does not match the configured fork.');
     }
-    const batch = await takeBatch(ledger, repo, await readAllowlist(join(cwd, 'fixes.allowlist.json')));
+    const revision = await localCommand('git', ['rev-parse', '--verify', `${target.startCommit}^{commit}`], { cwd: repo, timeout: 10_000 });
+    const commit = revision.stdout.trim();
+    if (revision.exitCode !== 0 || !/^[0-9a-f]{40}$/.test(commit)) throw new Error('Could not pin the configured target revision.');
+    const prepared = entries.find(({ kind, data }) => kind === 'repeat.prepared' && object(data) && data.runId === runId)?.data;
+    let batch: ReviewFix[];
+    if (object(prepared)) {
+      if (prepared.repo !== repo || prepared.commit !== commit || !Array.isArray(prepared.batch)) {
+        throw new Error('The configured target has changed since this Repeat run started.');
+      }
+      batch = prepared.batch as unknown as ReviewFix[];
+    } else {
+      batch = await takeBatch(ledger, repo, await readAllowlist(join(cwd, 'fixes.allowlist.json')));
+      ledger.append('repeat.prepared', { runId, repo, commit, batch: batch as unknown as Json });
+    }
     if (batch.length === 0) {
       progress(`${new Date().toISOString()} | scout | no unused reviewed fixes in the pilot scope`);
       final = 'no-suspect';
+      completed = true;
       return 0;
     }
     await mkdir(worktrees, { recursive: true });
-    const root = join(worktrees, runId);
-    const proverRoot = join(worktrees, `${runId}-prover`);
+    // Never reuse a checkout that an orphaned agent or Docker child might still touch.
+    const invocation = randomUUID();
+    ledger.append('repeat.invocation', { runId, invocation, resume });
+    const root = join(worktrees, `${runId}-${invocation}`);
+    const proverRoot = `${root}-prover`;
     for (const path of [root, proverRoot]) {
-      const result = await localCommand('git', ['worktree', 'add', '--detach', path, target.startCommit], { cwd: repo, timeout: 30_000 });
+      const result = await localCommand('git', ['worktree', 'add', '--detach', path, commit], { cwd: repo, timeout: 30_000 });
       if (result.exitCode !== 0) throw new Error('Could not create a linked worktree for the configured target revision.');
     }
     const source = await readFile(join(root, parserFile), 'utf8');
@@ -69,7 +108,7 @@ export async function runOnce(cwd: string, progress: (line: string) => void): Pr
     const agents = repeatAgents(openAIProvider(key), ledger, budget);
     const tirion = createTirionWorker(budget);
     const adapter = await dockerProofAdapter(root);
-    const result = await runRepeatFlow({ ledger, budget, batch, runId, outputs, progress, privateDir: join(cwd, 'private'),
+    const result = await runRepeatFlow({ ledger, budget, batch, runId, outputs, progress, resume, invocation, privateDir: join(cwd, 'private'),
       checkpoint: join(runs, `${runId}.checkpoint.json`), workers: {
         adapter,
         scout: (fixes) => agents.scout(fixes, { current, caller, 'related-test': related }),
@@ -102,6 +141,7 @@ export async function runOnce(cwd: string, progress: (line: string) => void): Pr
       },
     });
     final = result.status;
+    completed = true;
     progress(`${new Date().toISOString()} | result | ${result.status}: ${result.reason}${result.id ? ` | evidence/${result.id}` : ''}`);
     return result.status === 'failed' ? 1 : 0;
   } catch (error) {
@@ -109,12 +149,18 @@ export async function runOnce(cwd: string, progress: (line: string) => void): Pr
       ? 'A required local file is missing (including .env or the reviewed target checkout).' :
       error instanceof Error ? error.message.slice(0, 240) : 'Preflight failed.';
     progress(`${new Date().toISOString()} | result | failed: ${message}`);
+    if (runId && !resume) completed = true;
     return 1;
   } finally {
-    const micros = budget.summary().spentMicros - before;
-    const elapsedMs = Date.now() - started;
-    ledger.append('repeat.result', { runId, status: final, micros, elapsedMs });
-    progress(`${new Date().toISOString()} | total | ${elapsedMs} ms | $${(micros / 1_000_000).toFixed(6)}`);
-    budget.close();
+    try {
+      if (runId) {
+        const micros = budget.summary().spentMicros - before;
+        const elapsedMs = Date.now() - runStart;
+        ledger.append(completed ? 'repeat.result' : 'repeat.resume-failed', { runId, status: final, micros, elapsedMs });
+        progress(`${new Date().toISOString()} | total | ${elapsedMs} ms | $${(micros / 1_000_000).toFixed(6)}`);
+      }
+    } finally {
+      budget.close();
+    }
   }
 }

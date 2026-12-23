@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createOmega, defineWorkflow, inputStep, outputStep, tool, toolStep } from '@future-agi/omega-core';
-import type { AgentWorkflowStreamEvent } from '@future-agi/omega-core';
+import { AgentWorkflowRunner, createOmega, defineWorkflow, inputStep, outputStep, tool, toolStep } from '@future-agi/omega-core';
+import type { AgentWorkflowCheckpoint, AgentWorkflowStreamEvent } from '@future-agi/omega-core';
 import { ModelDeclined } from '../agents/decline.js';
 import type { ScoutResult } from '../agents/repeat-agents.js';
 import type { Budget } from '../budget/budget.js';
@@ -13,7 +13,7 @@ import { prove, verifyFix } from '../proof/runner.js';
 import { localCommand } from '../local-command.js';
 import { object, parserFile, parserSymbol } from '../detectors/repeat.js';
 import type { ProofAdapter, SkepticFinding } from '../proof/runner.js';
-import { saveCheckpoint } from './checkpoints.js';
+import { readCheckpoint, saveCheckpoint } from './checkpoints.js';
 import { guardPath, inFormulaScope, readParser, writeGuard } from './repeat-guard.js';
 import type { Layout } from './repeat-guard.js';
 
@@ -28,18 +28,41 @@ export interface RepeatWorkers {
 interface FlowOptions {
   ledger: Ledger; budget: Budget; batch: ReviewFix[]; runId: string; outputs: string; checkpoint: string;
   workers: RepeatWorkers; progress: (line: string) => void; privateDir?: string;
+  resume?: boolean;
+  invocation?: string;
 }
 
 type Status = 'no-suspect' | 'suspected' | 'proven' | 'accepted' | 'fixed' | 'dropped' | 'needs_you' | 'failed' | 'skipped';
 const retryable = (reason: string) => reason.startsWith('SETUP:') || reason.startsWith('Invalid ');
 
-export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, checkpoint, workers, progress, privateDir }: FlowOptions) {
+interface StageState {
+  status: Status; reason: string; blocked: number;
+  chosen: Suspect | null; before: Awaited<ReturnType<typeof prove>> | null; review: SkepticFinding | null;
+  layout: Layout | null;
+}
+
+export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, checkpoint, workers, progress, privateDir,
+  resume = false, invocation = runId }: FlowOptions) {
   let status: Status = 'no-suspect';
   let reason = 'No functional suspect survived refutation.';
   let chosen: Suspect | undefined;
   let before: Awaited<ReturnType<typeof prove>> | undefined;
   let review: SkepticFinding | undefined;
   let blocked = 0;
+  let attemptKey = 0;
+  let discovered: Suspect[] = [];
+  let screened: Json[] = [];
+  let layout: Layout | null = null;
+  const capture = (): StageState => ({ status, reason, blocked, chosen: chosen ?? null, before: before ?? null, review: review ?? null, layout });
+  const restore = (state: StageState) => {
+    ({ status, reason, blocked } = state);
+    chosen = state.chosen ?? undefined;
+    before = state.before ?? undefined;
+    review = state.review ?? undefined;
+    layout = state.layout;
+  };
+  const records = (kind: string) => ledger.read().flatMap((entry) =>
+    entry.kind === kind && object(entry.data) && entry.data.runId === runId ? [{ ...entry, data: entry.data }] : []);
   const write = (id: string, name: string, content: string) => writeFile(join(outputs, id, name), content);
   const finding = (suspect: Suspect, state: Status, why: string) => write(suspect.id, 'finding.json',
     `${JSON.stringify({ id: suspect.id, source: suspect.source, status: state, reason: why, runId }, null, 2)}\n`);
@@ -49,29 +72,28 @@ export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, che
   const operations = {
     scout: async () => {
       if (batch.length === 0) return;
-      for (const { commit } of batch) ledger.append('repeat.scanned', { commit, runId });
       const reply = await workers.scout(batch);
       const admitted = new Map<string, Suspect>();
       for (const item of reply.suspects) {
         const result = classify(item, batch.filter(({ commit }) => reply.fixReads.has(commit)), reply.reads);
         if (result.classification !== 'functional') {
-          ledger.append('repeat.screened', publicRejection(result.classification));
+          screened.push(publicRejection(result.classification));
           blocked += 1;
           if (privateDir && object(item) && item.location === parserSymbol) {
             await mkdir(privateDir, { recursive: true });
             await writeFile(join(privateDir, `${runId}-${blocked}.json`), JSON.stringify({
               classification: result.classification, location: parserSymbol,
-            }), { flag: 'wx', mode: 0o600 });
+            }), { mode: 0o600 });
           }
         } else admitted.set(result.suspect.id, result.suspect);
       }
       const alreadySeen = new Set(ledger.read().flatMap(({ kind, data }) =>
         kind === 'repeat.suspect' && data !== null && typeof data === 'object' && 'id' in data ? [data.id] : []));
       const pool = [...admitted.values()].filter(({ id }) => !alreadySeen.has(id));
+      discovered = pool;
       [chosen] = rank(pool);
       for (const suspect of pool) {
         await mkdir(join(outputs, suspect.id), { recursive: true });
-        ledger.append('repeat.suspect', { id: suspect.id, source: suspect.source, runId });
         await finding(suspect, suspect === chosen ? 'suspected' : 'dropped', suspect === chosen
           ? 'Selected after functional screening.' : 'Not selected for this one-suspect run.');
         await write(suspect.id, 'sonar.json', '{"status":"not-run","reason":"No gate or merge in --once."}\n');
@@ -86,18 +108,20 @@ export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, che
       let error: string | undefined;
       const notes: string[] = [];
       for (let attempt = 1; attempt <= 3; attempt += 1) {
-        const layout = await workers.prover(structuredClone(locked), error);
+        layout = await workers.prover(structuredClone(locked), error);
         const guard = await writeGuard(workers.adapter.root, locked, layout, attempt > 1);
         const lines = guard.source.trimEnd().split('\n');
         const file = guardPath(locked.id);
         await write(locked.id, 'test.patch', `--- /dev/null\n+++ b/${file}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join('\n')}\n`);
-        before = await prove(workers.adapter, guard.plan, join(outputs, locked.id, `attempt-${attempt}.json`));
+        before = await prove(workers.adapter, guard.plan, join(outputs, locked.id, `attempt-${attemptKey}-${attempt}.json`));
         error = before.status === 'ready-for-skeptic' ? undefined : before.reason;
         notes.push(`Attempt ${attempt}: ${error ?? 'Marked failure and control verified 3/3.'}`);
         await write(locked.id, 'before.log', `${notes.join('\n')}\n`);
         if (!error || !retryable(error)) break;
       }
-      if (before?.status === 'ready-for-skeptic') { status = 'proven'; reason = 'Marked failure and control verified.'; }
+      if (before?.status === 'ready-for-skeptic') {
+        status = 'proven'; reason = 'Marked failure and control verified.';
+      }
       else drop(error ?? 'No proof result.');
       await mark();
     },
@@ -132,10 +156,30 @@ export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, che
   const stages = Object.entries(operations).map(([stage, run]) => toolStep(stage, tool({
     name: `repeat_${stage}`, description: `Run one bounded Repeat ${stage} stage.`, inputSchema: {},
     execute: async () => {
+      const completed = records('repeat.stage');
+      const receipt = completed.find(({ data }) => data.stage === stage);
+      if (receipt) {
+        const state = receipt.data.state as unknown as StageState;
+        return { status: state.status, blocked: state.blocked };
+      }
+      const previous = completed.at(-1);
+      if (previous) restore(previous.data.state as unknown as StageState);
       const start = Date.now();
       const spent = budget.summary().spentMicros;
+      const interrupted = records('repeat.stage-started').findLast(({ data }) => data.stage === stage);
+      if (interrupted && typeof interrupted.data.spent === 'number') {
+        const micros = spent - interrupted.data.spent;
+        ledger.append('repeat.stage-interrupted', { runId, stage, micros, elapsedMs: start - interrupted.at });
+        progress(`${new Date(start).toISOString()} | ${stage} | interrupted | $${(micros / 1_000_000).toFixed(6)} recorded before retry`);
+      }
+      ledger.append('repeat.stage-started', { runId, stage, spent }, start);
+      attemptKey = records('repeat.stage-started').at(-1)?.sequence ?? 0;
       progress(`${new Date(start).toISOString()} | ${stage} | start`);
       try {
+        const proof = completed.find(({ data }) => data.stage === 'prove');
+        if (resume && chosen && layout && stage === 'fix' && status === 'accepted' && proof?.data.invocation !== invocation) {
+          await writeGuard(workers.adapter.root, chosen, layout, false);
+        }
         if (status !== 'failed' && status !== 'skipped') await run();
       } catch (error) {
         status = error instanceof ModelDeclined ? 'skipped' : 'failed';
@@ -144,19 +188,49 @@ export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, che
       } finally {
         const elapsedMs = Date.now() - start;
         const micros = budget.summary().spentMicros - spent;
-        ledger.append('repeat.stage', { runId, stage, status, elapsedMs, micros,
-          ...(status === 'skipped' ? { reason } : {}),
+        ledger.transaction(() => {
+          if (stage === 'scout') {
+            for (const { commit } of batch) ledger.append('repeat.scanned', { commit, runId });
+            for (const suspect of discovered) ledger.append('repeat.suspect', { id: suspect.id, source: suspect.source, runId });
+            for (const rejection of screened) ledger.append('repeat.screened', rejection);
+            discovered = [];
+            screened = [];
+          }
+          ledger.append('repeat.stage', { runId, invocation, stage, status, elapsedMs, micros, state: capture() as unknown as Json,
+            ...(status === 'skipped' ? { reason } : {}),
+          });
         });
         progress(`${new Date().toISOString()} | ${stage} | ${status} | ${elapsedMs} ms | $${(micros / 1_000_000).toFixed(6)}`);
       }
-      return { status, reason, blocked, ...(chosen ? { id: chosen.id } : {}) } satisfies Json;
+      // Carry only neutral progress through Omega; proof state is journaled in the ledger.
+      return { status, blocked };
     },
   }), { arguments: {}, config: { timeout: AI_POLICY.timeoutMs * 3 }, failOnError: true }));
   const workflow = defineWorkflow({ id: 'deja-repeat-once', name: 'Bounded Repeat',
     steps: [inputStep(), ...stages, outputStep('final', { inputFrom: 'nodes.fix.content' })] });
-  const result = await createOmega().runWorkflow(workflow, { runId }, { onEvent: async (event: AgentWorkflowStreamEvent) => {
+  const onEvent = async (event: AgentWorkflowStreamEvent) => {
     if (event.kind === 'workflow.checkpointed' && event.checkpoint) await saveCheckpoint(checkpoint, event.checkpoint);
-  } });
+  };
+  let saved: AgentWorkflowCheckpoint | undefined;
+  if (resume) {
+    try {
+      const value = readCheckpoint(checkpoint);
+      if (!object(value) || !object(value.state) || !object(value.state.input) || value.state.input.runId !== runId) {
+        throw new Error('Repeat checkpoint does not match the ledger run.');
+      }
+      saved = value as unknown as AgentWorkflowCheckpoint;
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT') || records('repeat.stage-started').length > 0) throw error;
+    }
+  }
+  const result = saved === undefined
+    ? await createOmega().runWorkflow(workflow, { runId }, { onEvent })
+    : await new AgentWorkflowRunner({ runtime: createOmega({ tools: workflow.tools }).runtime, onEvent }).resume(
+      workflow.workflow, { input: { runId } }, { checkpoint: saved },
+    );
   if (result.status !== 'succeeded') throw new Error(`Omega returned ${result.status}.`);
+  const final = records('repeat.stage').find(({ data }) => data.stage === 'fix');
+  if (!final) throw new Error('Repeat completed without a final stage receipt.');
+  restore(final.data.state as unknown as StageState);
   return { status: status as Status, reason, blocked, id: chosen?.id };
 }

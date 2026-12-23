@@ -30,6 +30,7 @@ beforeEach(() => {
   writeFileSync(join(cwd, 'fixes.allowlist.json'), JSON.stringify({ fixes: [fix] }));
   fake.batch.mockResolvedValue([fix]);
   fake.command.mockImplementation(async (program: string, args: string[]) => {
+    if (program === 'git' && args[0] === 'rev-parse') return { exitCode: 0, stdout: '012345678'.padEnd(40, '0') };
     if (program === 'git' && args[0] === 'remote') return { exitCode: 0, stdout: 'https://github.com/owner/fixture.git\n' };
     if (program === 'git' && args[0] === 'worktree' && args[3]) {
       const root = args[3];

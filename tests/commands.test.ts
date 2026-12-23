@@ -45,7 +45,14 @@ describe('deja CLI', () => {
     expect(options.err.mock.calls).toEqual([['Doctor: could not complete the checks.']]);
   });
 
-  it.each([['doctor', 'extra'], ['unknown'], ['run'], ['resume'], ['report'], ['--help', 'extra']])(
+  it('resumes an interrupted Repeat run with no arguments', async () => {
+    const options = setup();
+    const resume = vi.fn(async () => 0);
+    expect(await runCli(['resume'], { ...options, resume })).toBe(0);
+    expect(resume).toHaveBeenCalledWith(options.out);
+  });
+
+  it.each([['doctor', 'extra'], ['unknown'], ['run'], ['resume', 'extra'], ['report'], ['--help', 'extra']])(
     'rejects unavailable or invalid arguments %j without probing', async (...args) => {
       const options = setup();
       expect(await runCli(args, options)).toBe(2);

@@ -38,8 +38,8 @@ npm run deja -- doctor
 
 `npm run test` runs the tests without coverage. `npm run coverage` also writes
 `coverage/lcov.info`. To use `deja` directly, make the binary available with
-`npm link` after building. `deja run --once` runs the Repeat pilot; `resume` and
-`report` are still reserved.
+`npm link` after building. `deja run --once` starts the Repeat pilot and
+`deja resume` continues an interrupted run. `report` is still reserved.
 
 For `deja doctor`, copy `.env.example` to `.env` and fill in the values, install
 Git, GitHub CLI and Tirion, start a Linux Docker daemon, and set `target.path` in
@@ -106,7 +106,10 @@ the local proof image. The pilot ledger allows at most two starts and reserves
 within an $8 total ceiling. Progress includes time and ledger charges. Usage that
 cannot be measured is charged conservatively, not reported as measured spend.
 Evidence is local under `evidence/`; this command does not run SonarQube, push
-target changes, or merge.
+target changes, or merge. Keep `runs/repeat-trial.lock` and its matching Omega
+checkpoint to resume. Completed stages come from ledger receipts; an interrupted
+stage restarts in a fresh detached worktree, leaving the old checkout untouched.
+The fake-backed CLI tests kill the process during both Prove and Fix.
 
 ### Tirion worker
 

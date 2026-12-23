@@ -7,6 +7,7 @@ const doctorUsage = 'Usage: deja doctor\nCheck local prerequisites and whether r
 interface CommandOptions {
   runDoctor?: () => Promise<Check[]>;
   runOnce?: (out: (text: string) => void) => Promise<number>;
+  resume?: (out: (text: string) => void) => Promise<number>;
   out?: (text: string) => void;
   err?: (text: string) => void;
 }
@@ -14,6 +15,7 @@ interface CommandOptions {
 export async function runCli(args: readonly string[], {
   runDoctor = doctor,
   runOnce = async (print) => (await import('./workflow/run-once.js')).runOnce(process.cwd(), print),
+  resume = async (print) => (await import('./workflow/run-once.js')).runOnce(process.cwd(), print, true),
   out = console.log,
   err = console.error,
 }: CommandOptions = {}): Promise<number> {
@@ -44,9 +46,9 @@ export async function runCli(args: readonly string[], {
       return 1;
     }
   }
-  if (command === 'run' && args.length === 2 && option === '--once') {
+  if ((command === 'run' && args.length === 2 && option === '--once') || (command === 'resume' && args.length === 1)) {
     try {
-      return await runOnce(out);
+      return await (command === 'resume' ? resume : runOnce)(out);
     } catch {
       err('Repeat could not start: check the local run ledger and workspace access.');
       return 1;
