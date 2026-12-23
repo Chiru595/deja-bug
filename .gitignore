@@ -1,0 +1,20 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# private working notes
+PRIVATE_*
+private/
+
+# build and test output
+node_modules/
+dist/
+coverage/
+.scannerwork/
+*.tmp
+
+# agent working folders
+worktrees/
+.omega/
+.tirion/
