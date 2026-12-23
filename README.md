@@ -24,7 +24,8 @@ reason, and a matching control test passes.
 The first target is a fork of [Mealie](https://github.com/mealie-recipes/mealie), an open-source recipe app.
 
 ## Other AI tools used
-See [docs/BUILT_WITH.md](docs/BUILT_WITH.md).
+Tirion is the main tool and writes the project code. Claude and Claude Code were used for research,
+planning, feasibility checks and the first setup documents. Details: [docs/BUILT_WITH.md](docs/BUILT_WITH.md).
 
 ## Licence
 [Apache-2.0](LICENSE)
