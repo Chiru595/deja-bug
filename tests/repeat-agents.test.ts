@@ -82,6 +82,24 @@ it('runs an Omega Scout with only the reviewed tools and collects real tool-read
     await expect(runner.skeptic(suspect, {})).resolves.toMatchObject({ verdict: 'rejected' });
     generate.mockResolvedValueOnce({ content: '{"verdict":"accepted"}', usage });
     await expect(runner.skeptic(suspect, {})).resolves.toMatchObject({ verdict: 'unsure' });
+    const evidence = {
+      item: { id: 'item', calculation: target, question: 'promise' as const, round: 1 as const },
+      code: { [id]: 'reviewed code' }, batch, claims: [{ id: 'contract', text: 'Exact conversion contract.' }],
+    };
+    generate.mockResolvedValueOnce({ content: '', usage, toolCalls: [
+      { id: 'list', name: 'list_evidence', arguments: {} },
+      { id: 'code', name: 'read_function', arguments: { id } },
+      { id: 'denied-code', name: 'read_function', arguments: { id: 'unreviewed' } },
+      { id: 'claim', name: 'read_source', arguments: { id: 'contract' } },
+      { id: 'fix', name: 'read_source', arguments: { id: commit } },
+      { id: 'denied-source', name: 'read_source', arguments: { id: 'unreviewed' } },
+    ] }).mockResolvedValueOnce({ content: '{"suspects":[]}', usage });
+    await expect(runner.nightScout(evidence)).resolves.toEqual({
+      suspects: [], reads: new Set(), fixReads: new Set(['contract', commit]), functionReads: new Set([id]),
+    });
+    generate.mockResolvedValueOnce({ content: '{"suspects":[{},{}]}', usage });
+    await expect(runner.nightScout({ ...evidence, batch: [] })).rejects.toThrow('Invalid night Scout result.');
+    await expect(repeatAgents(provider, ledger, budget, 0).nightScout(evidence)).rejects.toThrow('Night deadline reached.');
   } finally {
     budget.close();
     rmSync(temp, { recursive: true, force: true });
