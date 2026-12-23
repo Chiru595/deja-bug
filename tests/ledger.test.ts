@@ -36,6 +36,43 @@ it('keeps timestamped records in append order and allows readers while the write
   }
 });
 
+it('reclaims a stale lock when the stored PID now belongs to a process with a different start time', () => {
+  const previous = Ledger.open(path);
+  previous.append('finding.status', { status: 'suspected' }, 10);
+  previous.close();
+
+  const db = new DatabaseSync(path);
+  try {
+    // Our PID is definitely live: only the previous owner's start identity is different.
+    db.prepare('INSERT INTO writer (slot, pid, start_time) VALUES (1, ?, ?)').run(process.pid, 'stale-start');
+  } finally {
+    db.close();
+  }
+
+  const resumed = Ledger.open(path);
+  try {
+    expect(resumed.read()).toHaveLength(1);
+    expect(() => Ledger.open(path)).toThrow(LedgerLockedError);
+  } finally {
+    resumed.close();
+  }
+});
+
+it('migrates an existing ledger writer table without a start-time column', () => {
+  const db = new DatabaseSync(path);
+  try {
+    db.exec('CREATE TABLE writer (slot INTEGER PRIMARY KEY, pid INTEGER NOT NULL) STRICT;');
+  } finally {
+    db.close();
+  }
+  const writer = Ledger.open(path);
+  try {
+    expect(() => Ledger.open(path)).toThrow(LedgerLockedError);
+  } finally {
+    writer.close();
+  }
+});
+
 it('rejects mutations in SQLite as well as invalid append inputs', () => {
   expect(() => Ledger.open(':memory:')).toThrow('filesystem path');
   const writer = Ledger.open(path);

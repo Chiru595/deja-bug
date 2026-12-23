@@ -6,7 +6,7 @@ import { replay } from './state.js';
 import type { State } from './state.js';
 
 export type Call =
-  | { agent: 'scout'; bugId?: string }
+  | { agent: 'scout'; itemCount: number; bugId?: string }
   | { agent: 'skeptic' | 'prover'; bugId: string }
   | { agent: 'fixer'; bugId: string; highEffortRetry?: boolean };
 
@@ -73,6 +73,9 @@ export class Budget {
 
   /** Persist a reservation before handing permission to an adapter. Never waits for budget to free up. */
   reserve(call: Call): Decision {
+    if (call.agent === 'scout' && (!Number.isInteger(call.itemCount) || call.itemCount < 1 || call.itemCount > AI_POLICY.maxScoutItems)) {
+      throw new Error(`Scout calls must contain 1 to ${AI_POLICY.maxScoutItems} past fixes or PRs.`);
+    }
     const state = this.state();
     const at = this.time(state);
     const projected = state.spentMicros + LIMITS.perCall * (state.pending === undefined ? 1 : 2);
@@ -85,7 +88,7 @@ export class Budget {
     const bugId = call.bugId ?? null;
     if (bugId !== null) {
       if (bugId.trim() === '') throw new Error('Expected a non-empty bug ID.');
-      if ((state.byBug.get(bugId) ?? 0) + LIMITS.perCall > LIMITS.perBug) {
+      if ((state.byBug.get(bugId) ?? 0) >= LIMITS.perBug) {
         return { allowed: false, reason: 'over budget', next: 'drop' };
       }
     }
@@ -94,7 +97,10 @@ export class Budget {
     if (projected > hoursStarted * LIMITS.hourly) return blocked('hourly-pace', startedAt + hoursStarted * LIMITS.hourMs);
 
     const id = randomUUID();
-    this.ledger.append('budget.reserved', { id, agent: call.agent, bugId, micros: LIMITS.perCall }, at);
+    this.ledger.append('budget.reserved', {
+      id, agent: call.agent, bugId, micros: LIMITS.perCall,
+      ...(call.agent === 'scout' ? { itemCount: call.itemCount } : {}),
+    }, at);
     const { retryEffort, ...policy } = AI_POLICY;
     return {
       allowed: true, id, reservedMicros: LIMITS.perCall, deadline: at + AI_POLICY.timeoutMs,
@@ -115,6 +121,7 @@ export class Budget {
   private writeSettlement(id: string, at: number, failed: boolean, cost: number | undefined, reason: string): void {
     this.ledger.append('budget.settled', {
       id, micros: cost ?? LIMITS.perCall, known: cost !== undefined, failed: failed || cost === undefined, reason,
+      ...(cost !== undefined && cost > LIMITS.perCall ? { warning: 'Call exceeded the $2 reservation.' } : {}),
     }, at);
   }
 

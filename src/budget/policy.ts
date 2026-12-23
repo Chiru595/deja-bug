@@ -7,6 +7,7 @@ export const AI_POLICY = Object.freeze({
   retryEffort: 'high',
   permissionMode: 'fail-on-ask',
   maxModelRequests: 40,
+  maxScoutItems: 3,
   timeoutMs: 15 * 60_000,
   maxInputTokensPerRequest: 271_999,
 } as const);
@@ -16,6 +17,7 @@ export const LIMITS = Object.freeze({
   ceiling: 50 * USD,
   perBug: 3 * USD,
   perCall: 2 * USD,
+  stopAfterCall: 6 * USD,
   hourly: 7 * USD,
   failures: 5,
   pauseMs: 20 * 60_000,

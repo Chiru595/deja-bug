@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { processStart } from './process-start.js';
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
@@ -13,17 +14,6 @@ export class LedgerLockedError extends Error {
   constructor(pid: number) {
     super(`Ledger is already owned by live process ${pid}.`);
     this.name = 'LedgerLockedError';
-  }
-}
-
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    // Permission errors and unfamiliar errors are not evidence that the owner died.
-    if (error instanceof Error && 'code' in error && error.code === 'ESRCH') return false;
-    throw error;
   }
 }
 
@@ -49,12 +39,14 @@ export function readLedger(path: string): LedgerEntry[] {
 
 /** One shared on-disk file is both the ledger and the run lock. */
 export class Ledger {
-  private constructor(private readonly db: DatabaseSync) {}
+  private constructor(private readonly db: DatabaseSync, private readonly start: string) {}
 
   static open(path: string): Ledger {
     if (path === '' || path === ':memory:' || path.startsWith('file:')) {
       throw new Error('The ledger requires a filesystem path.');
     }
+    const start = processStart(process.pid);
+    if (start === undefined) throw new Error('Could not identify this process.');
     const db = new DatabaseSync(path);
     try {
       db.exec('PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL; BEGIN IMMEDIATE;');
@@ -71,19 +63,27 @@ export class Ledger {
           BEGIN SELECT RAISE(ABORT, 'ledger entries are append-only'); END;
         CREATE TABLE IF NOT EXISTS writer (
           slot INTEGER PRIMARY KEY CHECK (slot = 1),
-          pid INTEGER NOT NULL CHECK (pid > 0)
+          pid INTEGER NOT NULL CHECK (pid > 0),
+          start_time TEXT
         ) STRICT;
       `);
-      const owner = db.prepare('SELECT pid FROM writer WHERE slot = 1').get();
-      if (owner !== undefined) {
-        if (typeof owner.pid !== 'number' || !Number.isSafeInteger(owner.pid) || owner.pid < 1) {
-          throw new Error('Invalid ledger owner.');
-        }
-        if (isAlive(owner.pid)) throw new LedgerLockedError(owner.pid);
+      if (!db.prepare('PRAGMA table_info(writer)').all().some((column) => column.name === 'start_time')) {
+        db.exec('ALTER TABLE writer ADD COLUMN start_time TEXT;');
       }
-      db.prepare('INSERT OR REPLACE INTO writer (slot, pid) VALUES (1, ?)').run(process.pid);
+      const owner = db.prepare('SELECT pid, start_time FROM writer WHERE slot = 1').get();
+      if (owner !== undefined) {
+        const { pid, start_time: savedStart } = owner;
+        if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid < 1 || pid > 0xffff_ffff ||
+            (savedStart !== null && typeof savedStart !== 'string')) throw new Error('Invalid ledger owner.');
+        const currentStart = processStart(pid);
+        // A legacy lock has no start time, so it can only be reclaimed if that PID is absent.
+        if (currentStart !== undefined && (savedStart === null || savedStart === currentStart)) {
+          throw new LedgerLockedError(pid);
+        }
+      }
+      db.prepare('INSERT OR REPLACE INTO writer (slot, pid, start_time) VALUES (1, ?, ?)').run(process.pid, start);
       db.exec('COMMIT');
-      return new Ledger(db);
+      return new Ledger(db, start);
     } catch (error) {
       // SQLite rolls back an uncommitted transaction when closing the connection.
       db.close();
@@ -102,7 +102,7 @@ export class Ledger {
 
   close(): void {
     try {
-      this.db.prepare('DELETE FROM writer WHERE slot = 1 AND pid = ?').run(process.pid);
+      this.db.prepare('DELETE FROM writer WHERE slot = 1 AND pid = ? AND start_time = ?').run(process.pid, this.start);
     } finally {
       this.db.close();
     }

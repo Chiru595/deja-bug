@@ -54,7 +54,7 @@ describe('spending limits', () => {
     }
     resume();
     expect(budget.summary()).toEqual({ spentMicros: 40 * usd, reservedMicros: 0, pauses: 0 });
-    const decision = budget.reserve({ agent: 'scout' });
+    const decision = budget.reserve({ agent: 'scout', itemCount: 1 });
     expect(decision).toEqual({ allowed: false, reason: 'night-budget', next: 'free-work' });
     const rerunGuards = vi.fn();
     if (!decision.allowed && decision.next === 'free-work') {
@@ -70,14 +70,50 @@ describe('spending limits', () => {
     // Simulate a provider violating its per-call bound. Never erase the actual reported spend.
     settle(reserve().id, 48 * usd + 1);
     expect(budget.summary().spentMicros).toBe(48 * usd + 1);
-    expect(budget.reserve({ agent: 'scout' })).toMatchObject({ allowed: false, reason: 'absolute-ceiling' });
+    expect(budget.reserve({ agent: 'scout', itemCount: 1 })).toMatchObject({ allowed: false, reason: 'absolute-ceiling' });
     expect(budget.summary().reservedMicros).toBe(0);
   });
 
-  it('halts on a provider overrun even below either night limit', () => {
-    settle(reserve().id, 2 * usd + 1);
+  it.each([2_100_000, 6_000_000])('warns about a %i-microdollar call and carries on within the ordinary limits', (cost) => {
+    settle(reserve().id, cost);
+    expect(readLedger(path).at(-1)).toMatchObject({ kind: 'budget.settled', data: {
+      micros: cost, warning: 'Call exceeded the $2 reservation.',
+    } });
+    now += LIMITS.hourMs;
     resume();
-    expect(budget.reserve({ agent: 'scout' })).toMatchObject({ allowed: false, reason: 'cost-overrun' });
+    expect(budget.summary().spentMicros).toBe(cost);
+    expect(budget.reserve({ agent: 'scout', itemCount: 1 }).allowed).toBe(true);
+  });
+
+  it('halts after a $6.10 call, even across restarts and later hours', () => {
+    settle(reserve().id, 6_100_000);
+    now += LIMITS.hourMs;
+    resume();
+    expect(budget.summary().spentMicros).toBe(6_100_000);
+    expect(budget.reserve({ agent: 'scout', itemCount: 1 })).toMatchObject({ allowed: false, reason: 'cost-overrun', next: 'free-work' });
+  });
+
+  it('allows a fix after a test and review settle at $1.10', () => {
+    settle(reserve().id, 1_000_000);
+    const review = reserve({ agent: 'skeptic', bugId: 'test' });
+    budget.settle(review.id, { outcome: 'success', usage: { source: 'omega', requests: [
+      { input: 0, cachedInput: 0, cacheWrite: 0, output: 10_000 },
+    ] } });
+    resume();
+    const fix = reserve({ agent: 'fixer', bugId: 'test' });
+    expect(fix.reservedMicros).toBe(2_000_000);
+    settle(fix.id, 2_000_000);
+    expect(budget.summary().spentMicros).toBe(3_100_000);
+    expect(budget.reserve({ agent: 'fixer', bugId: 'test' })).toEqual({ allowed: false, reason: 'over budget', next: 'drop' });
+  });
+
+  it('validates Scout batch bounds before writing a reservation', () => {
+    for (const itemCount of [0, 1.5, 4]) {
+      expect(() => budget.reserve({ agent: 'scout', itemCount })).toThrow('1 to 3');
+    }
+    expect(budget.summary().reservedMicros).toBe(0);
+    expect(reserve({ agent: 'scout', itemCount: 3 }).reservedMicros).toBe(2_000_000);
+    expect(readLedger(path).at(-1)).toMatchObject({ kind: 'budget.reserved', data: { itemCount: 3 } });
   });
 
   it('allows exactly $3 for a bug across roles, including after restart', () => {
@@ -96,9 +132,9 @@ describe('spending limits', () => {
     const retryAt = now + LIMITS.hourMs;
     now = retryAt - 1;
     resume();
-    expect(budget.reserve({ agent: 'scout' })).toEqual({ allowed: false, reason: 'hourly-pace', next: 'free-work', retryAt });
+    expect(budget.reserve({ agent: 'scout', itemCount: 1 })).toEqual({ allowed: false, reason: 'hourly-pace', next: 'free-work', retryAt });
     now = retryAt;
-    expect(budget.reserve({ agent: 'scout' }).allowed).toBe(true);
+    expect(budget.reserve({ agent: 'scout', itemCount: 1 }).allowed).toBe(true);
   });
 });
 
@@ -111,7 +147,7 @@ describe('reservations and accounting', () => {
       policy: { model: 'gpt-6.2-sol', routing: false, effort: 'medium', maxModelRequests: 40, permissionMode: 'fail-on-ask' },
     });
     expect(readLedger(path).at(-1)).toMatchObject({ kind: 'budget.reserved', data: { id: reservation.id, micros: 2 * usd } });
-    expect(budget.reserve({ agent: 'scout' })).toMatchObject({ allowed: false, reason: 'in-flight' });
+    expect(budget.reserve({ agent: 'scout', itemCount: 1 })).toMatchObject({ allowed: false, reason: 'in-flight' });
     expect(() => settle('wrong-id', 0)).toThrow('No matching budget reservation');
     settle(reservation.id, 24_000);
     expect(() => settle(reservation.id, 0)).toThrow('No matching budget reservation');
@@ -154,7 +190,7 @@ describe('reservations and accounting', () => {
   });
 
   it('meters Scout and Skeptic Omega usage instead of treating those calls as free', () => {
-    const { id } = reserve({ agent: 'scout' });
+    const { id } = reserve({ agent: 'scout', itemCount: 1 });
     const requests = [{ input: 1000, cachedInput: 10, cacheWrite: 100, output: 100 }];
     budget.settle(id, { outcome: 'success', usage: { source: 'omega', requests } });
     const skeptic = reserve({ agent: 'skeptic', bugId: 'test' });
@@ -186,11 +222,11 @@ describe('failure circuit breaker', () => {
     fail();
     const retryAt = now + 20 * 60_000;
     resume();
-    expect(budget.reserve({ agent: 'scout' })).toEqual({ allowed: false, reason: 'cooldown', next: 'free-work', retryAt });
+    expect(budget.reserve({ agent: 'scout', itemCount: 1 })).toEqual({ allowed: false, reason: 'cooldown', next: 'free-work', retryAt });
     now = retryAt - 1;
-    expect(budget.reserve({ agent: 'scout' })).toMatchObject({ allowed: false, reason: 'cooldown' });
+    expect(budget.reserve({ agent: 'scout', itemCount: 1 })).toMatchObject({ allowed: false, reason: 'cooldown' });
     now = retryAt;
-    expect(budget.reserve({ agent: 'scout' }).allowed).toBe(true);
+    expect(budget.reserve({ agent: 'scout', itemCount: 1 }).allowed).toBe(true);
   });
 
   it('stops paid work for the night after three pauses without stopping free work', () => {
@@ -201,7 +237,7 @@ describe('failure circuit breaker', () => {
     now += 6 * LIMITS.hourMs;
     resume();
     expect(budget.summary().pauses).toBe(3);
-    expect(budget.reserve({ agent: 'scout' })).toEqual({ allowed: false, reason: 'failure-limit', next: 'free-work' });
+    expect(budget.reserve({ agent: 'scout', itemCount: 1 })).toEqual({ allowed: false, reason: 'failure-limit', next: 'free-work' });
     budget.recordFreeWork('full-suite');
     expect(readLedger(path).at(-1)).toMatchObject({ kind: 'budget.free-work', data: { task: 'full-suite' } });
   });

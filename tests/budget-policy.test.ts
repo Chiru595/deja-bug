@@ -9,6 +9,8 @@ it('matches the spending limits declared in deja.config.json', () => {
     absoluteUsd: LIMITS.ceiling / 1_000_000,
     perBugUsd: LIMITS.perBug / 1_000_000,
     perCallUsd: LIMITS.perCall / 1_000_000,
+    stopAfterCallUsd: LIMITS.stopAfterCall / 1_000_000,
+    maxScoutItems: AI_POLICY.maxScoutItems,
     modelRequestsPerCall: AI_POLICY.maxModelRequests,
     callTimeoutSeconds: AI_POLICY.timeoutMs / 1000,
     hourlyUsd: LIMITS.hourly / 1_000_000,

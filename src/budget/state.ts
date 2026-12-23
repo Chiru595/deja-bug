@@ -61,7 +61,7 @@ export function replay(entries: readonly LedgerEntry[]): State {
       state.pending = undefined;
       state.spentMicros += micros;
       if (bugId !== null) state.byBug.set(bugId, (state.byBug.get(bugId) ?? 0) + micros);
-      if (micros > LIMITS.perCall) state.overrun = true;
+      if (micros > LIMITS.stopAfterCall) state.overrun = true;
       state.failures = failed ? state.failures + 1 : 0;
       if (state.failures === LIMITS.failures) {
         state.failures = 0;

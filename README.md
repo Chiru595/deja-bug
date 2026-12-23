@@ -53,7 +53,8 @@ OpenAI, and both SonarQube Cloud projects separately.
 The ledger and budget are library modules; they do not start agents. Give all
 processes for the same night the same on-disk ledger path, such as
 `runs/night-budget.lock`. This SQLite file also holds the exclusive writer lock.
-Keep it across restarts. A reservation without a settlement is charged at $2
+The lock compares both PID and process start time so a reused PID does not block
+recovery. Keep the file across restarts. A reservation without a settlement is charged at $2
 when the ledger is reopened. An independent reader can inspect entries while the
 writer is running. Node 22 may print an experimental warning for `node:sqlite`.
 
@@ -61,7 +62,9 @@ A denied reservation returns immediately so callers can drop an over-budget bug
 or do free work when the run is capped or paused. A granted reservation includes
 the model, request and input limits, and deadline that a
 future worker must enforce before and during a provider call. Budget accounting
-uses actual reported cost; an unexpected per-call overrun stops further paid work.
+uses actual reported cost. Calls above $2 get a ledger warning, and a call above
+$6 stops paid work for the night. For a bug, the $3 threshold uses settled cost
+only. A Scout call can cover at most three past fixes or PRs.
 
 ### SonarQube Cloud
 

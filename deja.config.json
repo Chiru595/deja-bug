@@ -10,6 +10,8 @@
     "absoluteUsd": 50,
     "perBugUsd": 3,
     "perCallUsd": 2,
+    "stopAfterCallUsd": 6,
+    "maxScoutItems": 3,
     "modelRequestsPerCall": 40,
     "callTimeoutSeconds": 900,
     "hourlyUsd": 7,
