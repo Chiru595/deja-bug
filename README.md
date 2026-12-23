@@ -89,6 +89,17 @@ receiving the selected condition. The runner records the predicted value and
 test hash before running, then checks both conditions before and after the fix.
 A setup failure, wrong assertion line, or missing measurement is not proof.
 
+### Tirion worker
+
+The Tirion worker reserves budget before invoking Omega's command runner. It
+checks the linked Git worktree before and after each call, including untracked
+files. The Prover gets an explicit allowlist of Python tests; the Fixer gets an
+explicit allowlist under `mealie/`. On exit 75, restore the pre-call worktree state
+before retrying. The worker does not automatically retry, reset, or commit changes.
+
+`node tests/fixtures/tirion-smoke.mjs` is an opt-in **paid** check using the saved
+`openai` Tirion profile. The regular test suite uses fake launches.
+
 ### SonarQube Cloud
 
 Disable automatic analysis for the project and generate coverage before scanning.
