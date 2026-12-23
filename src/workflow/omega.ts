@@ -91,9 +91,9 @@ async function execute({ ledgerPath, checkpointPath, worker = fakeWorker }: Work
           outputStep('final', { inputFrom: 'nodes.report.content' }),
         ],
       });
-      const onEvent = (event: AgentWorkflowStreamEvent) => {
+      const onEvent = async (event: AgentWorkflowStreamEvent) => {
         if (event.kind === 'workflow.checkpointed' && event.checkpoint !== undefined) {
-          saveCheckpoint(checkpointPath, { version: 1, checkpoint: event.checkpoint });
+          await saveCheckpoint(checkpointPath, { version: 1, checkpoint: event.checkpoint });
         }
       };
       const run = checkpoint === undefined

@@ -75,6 +75,20 @@ the ledger commits each completed step receipt together with its budget settleme
 The fake workers do not contact providers, edit the target, run a real quality gate,
 or merge a PR. The SIGKILL integration test is in `tests/workflow-crash.test.ts`.
 
+### Docker proof checks
+
+The proof adapter uses the local `dejabug-feasibility` image without pulling and
+runs tests with networking off and a read-only mount of the linked target worktree.
+The reference Dockerfile under `adapters/python-pytest/` uses the target checkout
+as its build context. After building the TypeScript project, run the optional
+adapter smoke test with `node tests/fixtures/docker-proof.mjs`.
+
+A guard is a single `tests/...py::test_name` node. Import `setup` and `proof` from
+`deja_probe`, then use `proof(setup(build), expected)  # PROOF`, with `build`
+receiving the selected condition. The runner records the predicted value and
+test hash before running, then checks both conditions before and after the fix.
+A setup failure, wrong assertion line, or missing measurement is not proof.
+
 ### SonarQube Cloud
 
 Disable automatic analysis for the project and generate coverage before scanning.
