@@ -13,7 +13,7 @@ import type { Json } from '../ledger/ledger.js';
 import { nightFree } from './night-free.js';
 import { nightExecutor } from './night-item.js';
 import { buildNightQueue, readNightFixes, runNightQueue } from './night-queue.js';
-import { nightFiles, nightLedger, outstandingNight, writeNightReport } from './night-report.js';
+import { nightStem, nightLedger, outstandingNight, writeNightReport } from './night-report.js';
 import type { NightMode } from './night-report.js';
 import { nightHistory } from './night-sources.js';
 import { nightTarget } from './night-target.js';
@@ -63,7 +63,7 @@ export async function runNight(cwd: string, mode: NightMode, print: (line: strin
     const ledger = Ledger.open(nightLedger(cwd, mode));
     const budget = Budget.fromLedger(ledger, Date.now, plans[mode].ceiling);
     const log = (line: string) => {
-      appendFileSync(join(runs, `${nightFiles[mode]}.log`), `${line}\n`, 'utf8');
+      appendFileSync(join(runs, `${nightStem(mode)}.log`), `${line}\n`, 'utf8');
       print(line);
     };
     try {
@@ -81,7 +81,8 @@ export async function runNight(cwd: string, mode: NightMode, print: (line: strin
       const at = start?.at ?? Date.now();
       const deadline = at + plans[mode].duration;
       const mergeAllowed = mode === 'night' || (process.env.DEJA_TRIAL_NO_MERGE !== '1' && (!start || (object(saved) && saved.mergeAllowed === true)));
-      if (!start) ledger.append('night.started', { runId, mode, deadline, mergeAllowed }, at);
+      const trialPriority = mode === 'trial' && (!start || (object(saved) && saved.trialPriority === true));
+      if (!start) ledger.append('night.started', { runId, mode, deadline, mergeAllowed, trialPriority }, at);
       if (!mergeAllowed) log(`${new Date().toISOString()} | trial | PR merges disabled`);
       log(`${new Date().toISOString()} | ${mode} | ${resume ? 'resume' : 'start'}`);
       let status = 'completed';
@@ -104,7 +105,7 @@ export async function runNight(cwd: string, mode: NightMode, print: (line: strin
           log(`${new Date().toISOString()} | preflight | ${Object.keys(current).length}/29 functions available on ${commit}`);
           const history = await nightHistory(ledger, repo, fixes, calculations, current, command, deadline);
           const agents = repeatAgents(openAIProvider(target.key), ledger, budget, deadline);
-          const queue = buildNightQueue(calculations);
+          const queue = buildNightQueue(calculations, trialPriority);
           const execute = nightExecutor({ ...target, cwd, runId, ledger, budget, history, agents, deadline, mergeAllowed, progress: log });
           const blocked = () => budget.paidBlock();
           const paid = () => runNightQueue({ ledger, queue, execute, progress: log,

@@ -22,15 +22,27 @@ function dangerousText(value: string): boolean {
     /(?:^|[\s/])\.\.(?:[/\s]|$)|^\/[\w/]/.test(value) || /&(?:amp;)*(?:lt|gt|#0*6[02]|#x0*3[ce]);?/i.test(value);
 }
 
-function isData(value: unknown, depth = 0): value is Json {
-  if (depth > 5) return false;
-  if (value === null || typeof value === 'boolean') return true;
-  if (typeof value === 'number') return Number.isFinite(value) && Math.abs(value) <= 1e9;
-  if (typeof value === 'string') return value.length <= 600 && !dangerousText(value);
-  if (Array.isArray(value)) return value.length <= 30 && value.every((item: unknown) => isData(item, depth + 1));
-  if (!object(value)) return false;
+const dataLimits = { depth: 5, text: 600, entries: 30, number: 1e9, combined: 3500, reason: 500 } as const;
+export const scoutLimits = dataLimits;
+
+function dataIssue(value: unknown, depth = 0): 'data-too-large' | 'data-unsafe' | undefined {
+  if (depth > dataLimits.depth) return 'data-too-large';
+  if (value === null || typeof value === 'boolean') return;
+  if (typeof value === 'number') return !Number.isFinite(value) ? 'data-unsafe' : Math.abs(value) > dataLimits.number ? 'data-too-large' : undefined;
+  if (typeof value === 'string') return dangerousText(value) ? 'data-unsafe' : value.length > dataLimits.text ? 'data-too-large' : undefined;
+  if (Array.isArray(value)) {
+    const issues = value.map((item: unknown) => dataIssue(item, depth + 1));
+    return issues.includes('data-unsafe') ? 'data-unsafe' : issues.includes('data-too-large') || value.length > dataLimits.entries ? 'data-too-large' : undefined;
+  }
+  if (!object(value)) return 'data-unsafe';
   const entries = Object.entries(value);
-  return entries.length <= 30 && entries.every(([key, item]) => isData(key, depth + 1) && !key.startsWith('__') && isData(item, depth + 1));
+  const issues = entries.flatMap(([key, item]) => [dataIssue(key, depth + 1), dataIssue(item, depth + 1)]);
+  return entries.some(([key]) => key.startsWith('__')) || issues.includes('data-unsafe') ? 'data-unsafe' :
+    issues.includes('data-too-large') || entries.length > dataLimits.entries ? 'data-too-large' : undefined;
+}
+
+function isData(value: unknown, depth = 0): value is Json {
+  return dataIssue(value, depth) === undefined;
 }
 
 export async function readCalculations(path: string, approved: ApprovedScope) {
@@ -55,23 +67,50 @@ export async function readCalculations(path: string, approved: ApprovedScope) {
 }
 
 export type Calculations = Awaited<ReturnType<typeof readCalculations>>;
-export type CalculationFinding = { classification: 'functional'; suspect: Suspect } | { classification: 'security' | 'unclear' };
+export type FormatReason = 'candidate-invalid' | 'classification-invalid' | 'reason-missing' | 'reason-too-long' | 'reason-format' |
+  'arguments-invalid' | 'arguments-arity' | 'arguments-not-one-difference' | 'results-identical' | 'result-missing' | 'data-too-large' |
+  'quote-missing' | 'quote-size' | 'quote-not-found' | 'peers-invalid' | 'source-invalid' | 'input-kind';
+export type RejectionReason = FormatReason | 'unclear' | 'function-out-of-scope' | 'function-unread' | 'source-unread' | 'peers-unread' | 'data-unsafe';
+export type CalculationFinding = { classification: 'functional'; suspect: Suspect } | { classification: 'security'; reasonCode: 'security' } |
+  { classification: 'unclear'; reasonCode: RejectionReason; correction?: FormatReason };
+export const unclear = (reasonCode: RejectionReason): CalculationFinding => ({ classification: 'unclear', reasonCode });
+export const format = (reasonCode: FormatReason): CalculationFinding => ({ classification: 'unclear', reasonCode, correction: reasonCode });
+export const security = (): CalculationFinding => ({ classification: 'security', reasonCode: 'security' });
 
 export function classifyCalculation(candidate: unknown, scope: Calculations, batch: readonly ReviewFix[], reads: ReadonlySet<string>): CalculationFinding {
-  if (!object(candidate)) return { classification: 'unclear' };
-  const { function: name, source, reason, proof, control, predictedWrong, expected } = candidate;
-  if (candidate.classification === 'security' || (typeof reason === 'string' && securityClaim.test(reason))) return { classification: 'security' };
-  const target = typeof name === 'string' ? scope.names.get(name) : undefined;
-  if (candidate.classification !== 'functional' || !target || !reads.has(calculationId(target)) ||
-      typeof source !== 'string' || !batch.some((fix) => fix.commit === source && Object.keys(fix.changes ?? {}).some((id) => id.startsWith(`${target.path}:`))) ||
-      typeof reason !== 'string' || !reason.trim() || reason.length > 500 || dangerousText(reason) ||
-      !Array.isArray(proof) || !Array.isArray(control) || !isData(proof) || !isData(control) || !isData(predictedWrong) || !isData(expected) ||
-      proof.length !== control.length || proof.length !== target.exampleArgs.length ||
-      proof.filter((input, i) => !isDeepStrictEqual(input, control[i])).length !== 1 || isDeepStrictEqual(predictedWrong, expected) ||
-      JSON.stringify([proof, control, predictedWrong, expected]).length > 3500) return { classification: 'unclear' };
+  const checked = checkCalculationCandidate(candidate, scope, reads);
+  if ('classification' in checked) return checked;
+  const { target, source, reason, proof, control, predictedWrong, expected } = checked;
+  if (typeof source !== 'string' || !batch.some((fix) => fix.commit === source && Object.keys(fix.changes ?? {}).some((id) => id.startsWith(`${target.path}:`)))) {
+    return format('source-invalid');
+  }
   const id = createHash('sha256').update(`calculation:${source}:${calculationId(target)}`).digest('hex').slice(0, 16);
-  return { classification: 'functional', suspect: { id, source, cause: `${name}: ${reason}`, lesson: reason, refutation: reason,
+  return { classification: 'functional', suspect: { id, source, cause: `${target.function}: ${reason}`, lesson: reason, refutation: reason,
     harm: 'wrong-result', proof, control, predictedWrong, expected, calculation: target } };
+}
+
+function checkCalculationCandidate(candidate: unknown, scope: Calculations, reads: ReadonlySet<string>) {
+  if (!object(candidate)) return format('candidate-invalid');
+  const { function: name, source, reason, proof, control, predictedWrong, expected } = candidate;
+  if (candidate.classification === 'security' || (typeof reason === 'string' && securityClaim.test(reason))) return security();
+  if (candidate.classification === 'unclear') return unclear('unclear');
+  if (candidate.classification !== 'functional') return format('classification-invalid');
+  const target = typeof name === 'string' ? scope.names.get(name) : undefined;
+  if (!target) return unclear('function-out-of-scope');
+  if (!reads.has(calculationId(target))) return unclear('function-unread');
+  const values = [proof, control, predictedWrong, expected];
+  if (values.some((value) => value !== undefined && dataIssue(value) === 'data-unsafe')) return unclear('data-unsafe');
+  if (typeof reason !== 'string' || !reason.trim()) return format('reason-missing');
+  if (reason.length > dataLimits.reason) return format('reason-too-long');
+  if (dangerousText(reason)) return format('reason-format');
+  if (!Array.isArray(proof) || !Array.isArray(control)) return format('arguments-invalid');
+  if (predictedWrong === undefined || expected === undefined) return format('result-missing');
+  if (!isData(proof) || !isData(control) || !isData(predictedWrong) || !isData(expected)) return format('data-too-large');
+  if (proof.length !== control.length || proof.length !== target.exampleArgs.length) return format('arguments-arity');
+  if (proof.filter((input, i) => !isDeepStrictEqual(input, control[i])).length !== 1) return format('arguments-not-one-difference');
+  if (isDeepStrictEqual(predictedWrong, expected)) return format('results-identical');
+  if (JSON.stringify(values).length > dataLimits.combined) return format('data-too-large');
+  return { target, source, reason, proof, control, predictedWrong, expected };
 }
 
 export async function takeCalculationBatch(ledger: Ledger, repo: string, fixes: readonly Fix[], scope: Calculations,

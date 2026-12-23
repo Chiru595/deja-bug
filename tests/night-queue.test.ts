@@ -18,6 +18,9 @@ it('queues each question in manifest order, with unique stable IDs', () => {
   expect(queue.filter(({ round }) => round === 1)).toHaveLength(87);
   expect([...new Set(queue.map(({ question }) => question))]).toEqual([...firstRound, ...secondRound]);
   expect(buildNightQueue(scope)).toEqual(queue);
+  const trial = buildNightQueue(scope, true);
+  expect([...new Set(trial.map(({ question }) => question))]).toEqual(['odd-one-out', 'promise', 'repeat', ...secondRound]);
+  expect(new Set(trial.map(({ id }) => id))).toEqual(new Set(queue.map(({ id }) => id)));
 });
 
 it('reads older sources only after exact owner approval and de-duplicates commits', async () => {
@@ -77,11 +80,17 @@ it('requires exact Promise words or three read peers and checks the Round 2 inpu
   const sources = new Set(['declared-contract']);
   const promise = buildNightEvidence(item, scope, current, []);
   expect(screenNight(candidate, promise, scope, reads, sources)).toMatchObject({ classification: 'functional', suspect: { grounding: { basis: 'pr-claim' } } });
-  expect(screenNight({ ...candidate, quote: 'Not in the contract.' }, promise, scope, reads, sources)).toEqual({ classification: 'unclear' });
+  expect(screenNight({ ...candidate, quote: 'Not in the contract.' }, promise, scope, reads, sources)).toMatchObject({ reasonCode: 'quote-not-found', correction: 'quote-not-found' });
+  expect(screenNight({ ...candidate, quote: undefined }, promise, scope, reads, sources)).toMatchObject({ reasonCode: 'quote-missing' });
+  expect(screenNight({ ...candidate, quote: 'Short.' }, promise, scope, reads, sources)).toMatchObject({ reasonCode: 'quote-size' });
+  expect(screenNight({ ...candidate, quote: 'Allows access to another household' }, promise, scope, reads, sources)).toEqual({ classification: 'security', reasonCode: 'security' });
+  expect(screenNight({ ...candidate, source: 'unknown' }, promise, scope, reads, sources)).toMatchObject({ reasonCode: 'source-invalid' });
+  expect(screenNight(candidate, promise, scope, reads, new Set())).toEqual({ classification: 'unclear', reasonCode: 'source-unread' });
   const odd = buildNightEvidence({ ...item, question: 'odd-one-out' }, scope, current, []);
   expect(screenNight({ ...candidate, peers }, odd, scope, reads, sources)).toMatchObject({ classification: 'functional', suspect: { grounding: { basis: 'majority-rule' } } });
-  expect(screenNight({ ...candidate, peers: peers.slice(1) }, odd, scope, reads, sources)).toEqual({ classification: 'unclear' });
+  expect(screenNight({ ...candidate, peers: peers.slice(1) }, odd, scope, reads, sources)).toMatchObject({ reasonCode: 'peers-invalid', correction: 'peers-invalid' });
+  expect(screenNight({ ...candidate, peers }, odd, scope, new Set([key]), sources)).toEqual({ classification: 'unclear', reasonCode: 'peers-unread' });
   const second = buildNightEvidence({ ...item, question: 'non-english', round: 2 }, scope, current, []);
-  expect(screenNight(candidate, second, scope, reads, sources)).toEqual({ classification: 'unclear' });
+  expect(screenNight(candidate, second, scope, reads, sources)).toMatchObject({ reasonCode: 'input-kind' });
   expect(screenNight({ ...candidate, proof: [' café '], expected: 'café' }, second, scope, reads, sources)).toMatchObject({ classification: 'functional' });
 });

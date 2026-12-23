@@ -13,8 +13,9 @@ export type NightQuestion = typeof firstRound[number] | typeof secondRound[numbe
 export interface NightItem { id: string; calculation: Calculation; question: NightQuestion; round: 1 | 2 }
 export interface ItemOutcome { status: 'no-suspect' | 'needs_you' | 'dropped' | 'skipped' | 'fixed' | 'gated' | 'merged' | 'gate-unavailable' | 'failed'; reason: string; pr?: number }
 
-export function buildNightQueue(scope: Calculations): NightItem[] {
-  return [...firstRound, ...secondRound].flatMap((question, index) => [...scope.functions.values()].map((calculation) => ({
+export function buildNightQueue(scope: Calculations, trialPriority = false): NightItem[] {
+  const order = trialPriority ? (['odd-one-out', 'promise', 'repeat'] as const) : firstRound;
+  return [...order, ...secondRound].flatMap((question, index) => [...scope.functions.values()].map((calculation) => ({
     round: index < firstRound.length ? 1 as const : 2 as const, question, calculation,
     id: createHash('sha256').update(`${question}:${calculationId(calculation)}`).digest('hex').slice(0, 16),
   })));

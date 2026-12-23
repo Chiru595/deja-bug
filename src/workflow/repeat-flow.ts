@@ -111,7 +111,8 @@ export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, che
           ? classifyCalculation(item, calculations, readFixes, reply.functionReads ?? new Set())
           : classify(item, readFixes, reply.reads, scope);
         if (result.classification !== 'functional') {
-          screened.push(publicRejection(result.classification));
+          const rejection = publicRejection(result.classification);
+          screened.push('reasonCode' in result && object(rejection) ? { ...rejection, reasonCode: result.reasonCode } as Json : rejection);
           blocked += 1;
           if (privateDir && object(item) && item.location === parserSymbol) {
             await mkdir(privateDir, { recursive: true });

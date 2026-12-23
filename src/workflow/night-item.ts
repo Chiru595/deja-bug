@@ -26,6 +26,7 @@ import { createTirionWorker } from '../workers/tirion.js';
 import { calculationGuardPath } from './calculation-guard.js';
 import type { ItemOutcome, NightItem } from './night-queue.js';
 import { promiseSources } from './night-sources.js';
+import { reviewNightScout } from './night-scout.js';
 import { runRepeatFlow } from './repeat-flow.js';
 
 interface Options {
@@ -111,12 +112,15 @@ export function nightExecutor(options: Options) {
     if (added.exitCode !== 0) throw new Error('Could not create a detached calculation worktree.');
     ledger.append('night.worktree', { runId: flowId, invocation, root });
     const adapter = await dockerProofAdapter(root, command);
+    const screen = (candidate: unknown, reply: Awaited<ReturnType<typeof agents.nightScout>>) =>
+      screenNight(candidate, evidence, calculations, reply.functionReads ?? new Set(), reply.fixReads);
     const result = await runRepeatFlow({ ledger, budget, batch: [...evidence.batch], runId: flowId, invocation, scope, calculations,
       resume: resuming && events.length > 0, outputs: join(cwd, 'evidence'), checkpoint: join(cwd, 'runs', `${flowId}.checkpoint.json`), progress,
-      screen: (candidate, reply) => screenNight(candidate, evidence, calculations, reply.functionReads ?? new Set(), reply.fixReads),
+      screen,
       checkBody: (root, path, name) => checkCalculationBody(root, path, name, command),
       workers: {
-        adapter, scout: () => agents.nightScout(evidence),
+        adapter, scout: () => reviewNightScout({ runId: flowId, question: item.question, ledger, spend: () => budget.summary().spentMicros,
+          invoke: (correction) => agents.nightScout(evidence, correction), screen }),
         skeptic: (suspect) => agents.skeptic(suspect, { before: suspect.predictedWrong, expected: suspect.expected,
           sources: evidence.batch.filter(({ commit }) => commit === suspect.source),
           peers: suspect.grounding?.basis === 'majority-rule' ? suspect.grounding.reference.split(', ').map((key) => [key, evidence.code[key]]) : [] }),

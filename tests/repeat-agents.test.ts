@@ -97,6 +97,12 @@ it('runs an Omega Scout with only the reviewed tools and collects real tool-read
     await expect(runner.nightScout(evidence)).resolves.toEqual({
       suspects: [], reads: new Set(), fixReads: new Set(['contract', commit]), functionReads: new Set([id]),
     });
+    generate.mockResolvedValueOnce({ content: '{"suspects":[]}', usage });
+    await runner.nightScout(evidence, 'quote-not-found');
+    const correctionCall = JSON.stringify(generate.mock.calls.at(-1)?.[0]);
+    for (const text of ['quote-not-found', 'under 400', 'full IDs', 'exact verbatim quote', 'exactly one top-level argument', '3500']) {
+      expect(correctionCall).toContain(text);
+    }
     generate.mockResolvedValueOnce({ content: '{"suspects":[{},{}]}', usage });
     await expect(runner.nightScout({ ...evidence, batch: [] })).rejects.toThrow('Invalid night Scout result.');
     await expect(repeatAgents(provider, ledger, budget, 0).nightScout(evidence)).rejects.toThrow('Night deadline reached.');

@@ -7,7 +7,13 @@ import type { LedgerEntry } from '../ledger/ledger.js';
 
 export const nightFiles = { night: 'night-shift', trial: 'night-trial' } as const;
 export type NightMode = keyof typeof nightFiles;
-export const nightLedger = (cwd: string, mode: NightMode) => join(cwd, 'runs', `${nightFiles[mode]}.lock`);
+export function nightStem(mode: NightMode): string {
+  const id = mode === 'trial' ? process.env.DEJA_TRIAL_ID : undefined;
+  if (!id) return nightFiles[mode];
+  if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(id)) throw new Error('DEJA_TRIAL_ID must be a short lowercase ledger label.');
+  return `${nightFiles[mode]}-${id}`;
+}
+export const nightLedger = (cwd: string, mode: NightMode) => join(cwd, 'runs', `${nightStem(mode)}.lock`);
 
 function records(cwd: string, mode: NightMode) {
   const path = nightLedger(cwd, mode);
@@ -48,6 +54,13 @@ export function renderNightReport(mode: NightMode, entries: readonly LedgerEntry
     lines.push(`- ${plain(data.function ?? data.id)} (${plain(data.source)}): ${plain(last?.status)} — ${plain(object(state) ? state.reason : data.reason)}`);
     for (const { data: stage } of stages) lines.push(`  - ${plain(stage.stage)}: ${plain(stage.elapsedMs)} ms, $${(Number(stage.micros) / 1e6).toFixed(6)}`);
   }
+  lines.push('', '## Screening attempts', '');
+  for (const { kind, data } of all) {
+    if (kind !== 'night.scout-screen' && kind !== 'night.scout-error') continue;
+    const stage = all.find((row) => row.kind === 'repeat.stage' && row.data.runId === data.runId && row.data.stage === 'prove')?.data;
+    const proof = data.reasonCode === 'admitted' ? plain(object(stage?.state) ? stage.state.reason : 'not run') : 'not run';
+    lines.push(`- ${plain(data.question)}, attempt ${plain(data.attempt)}: ${plain(data.reasonCode ?? 'scout-error')}; proof: ${proof}; Scout: $${(Number(data.micros) / 1e6).toFixed(6)}`);
+  }
   lines.push('', '## Outcomes and free work', '');
   for (const { kind, at, data } of all) {
     if (kind === 'night.item-result' && !['no-suspect', 'skipped'].includes(String(data.status)) ||
@@ -60,7 +73,7 @@ export function renderNightReport(mode: NightMode, entries: readonly LedgerEntry
 
 export async function writeNightReport(cwd: string, mode: NightMode) {
   const report = renderNightReport(mode, records(cwd, mode));
-  await writeFile(join(cwd, 'runs', `${nightFiles[mode]}.report.md`), report, 'utf8');
+  await writeFile(join(cwd, 'runs', `${nightStem(mode)}.report.md`), report, 'utf8');
   return report;
 }
 

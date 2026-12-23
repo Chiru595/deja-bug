@@ -59,6 +59,15 @@ it('logs one failed item and continues through all other questions, then runs fr
   expect(rows.at(-1)).toMatchObject({ kind: 'night.result', data: { status: 'completed', reason: 'queue exhausted', elapsedMs: 21_600_000 } });
 });
 
+it('starts a fresh named ten-minute trial with Odd One Out and Promise first', async () => {
+  vi.stubEnv('DEJA_TRIAL_ID', 'screen-rules');
+  vi.stubEnv('DEJA_TRIAL_NO_MERGE', '1');
+  expect(await runNight(cwd, 'trial', vi.fn())).toBe(0);
+  expect(mocks.execute.mock.calls.slice(0, 3).map(([work]) => work.question)).toEqual(['odd-one-out', 'promise', 'repeat']);
+  expect(readLedger(nightLedger(cwd, 'trial')).find(({ kind }) => kind === 'night.started'))
+    .toMatchObject({ data: { trialPriority: true, mergeAllowed: false, deadline: epoch + 600_000 } });
+});
+
 function interrupt(digest = 'same') {
   mkdirSync(join(cwd, 'runs'));
   const ledger = Ledger.open(nightLedger(cwd, 'trial'));

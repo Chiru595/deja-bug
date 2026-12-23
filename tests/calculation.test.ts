@@ -25,11 +25,20 @@ it('loads all approved calculation pairs and requires exact names and data-only 
   const candidate = { classification: 'functional', function: item.function, source, reason: 'Wrong recipe amount; checked the conversion.',
     proof: ['2/4'], control: ['1/2'], predictedWrong: 1, expected: 0.5 };
   expect(classifyCalculation(candidate, scope, batch, new Set([id]))).toMatchObject({ classification: 'functional' });
-  for (const input of [{ function: 'other' }, { proof: ['https://example.invalid'] }, { proof: ['1/2'] }, { expected: 1 }]) {
-    expect(classifyCalculation({ ...candidate, ...input }, scope, batch, new Set([id]))).toEqual({ classification: 'unclear' });
+  for (const [input, reasonCode] of [
+    [{ function: 'other' }, 'function-out-of-scope'], [{ proof: ['https://example.invalid'] }, 'data-unsafe'],
+    [{ proof: ['1/2'] }, 'arguments-not-one-difference'], [{ expected: 1 }, 'results-identical'],
+    [{ proof: { value: '3/4' } }, 'arguments-invalid'], [{ proof: ['1/2', '3/4'] }, 'arguments-arity'],
+    [{ reason: 'x'.repeat(501) }, 'reason-too-long'], [{ reason: 'Result < expected' }, 'reason-format'],
+    [{ reason: '  ' }, 'reason-missing'], [{ source: 'incorrect-id' }, 'source-invalid'], [{ expected: undefined }, 'result-missing'],
+    [{ expected: { text: 'x'.repeat(601) } }, 'data-too-large'],
+    [{ expected: Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i, 'x'.repeat(500)])) }, 'data-too-large'],
+    [{ classification: 'unlikely' }, 'classification-invalid'],
+  ] as const) {
+    expect(classifyCalculation({ ...candidate, ...input }, scope, batch, new Set([id]))).toMatchObject({ classification: 'unclear', reasonCode });
   }
-  expect(classifyCalculation(candidate, scope, batch, new Set())).toEqual({ classification: 'unclear' });
-  expect(classifyCalculation({ ...candidate, reason: 'Reads another household’s secrets.' }, scope, batch, new Set([id]))).toEqual({ classification: 'security' });
+  expect(classifyCalculation(candidate, scope, batch, new Set())).toEqual({ classification: 'unclear', reasonCode: 'function-unread' });
+  expect(classifyCalculation({ ...candidate, reason: 'Reads another household’s secrets.' }, scope, batch, new Set([id]))).toEqual({ classification: 'security', reasonCode: 'security' });
 });
 
 it.each(representatives)('proves and controls a calculation from $path using one fixed template', async (calculation) => {

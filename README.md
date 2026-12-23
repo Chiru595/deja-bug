@@ -49,7 +49,10 @@ configured checkout untouched, set `DEJA_OWNED_FORK` to the name of a checkout
 under `worktrees/`. It must have the same configured fork as its origin. Use
 the same setting when resuming. Set `DEJA_TRIAL_NO_MERGE=1` before the trial
 if the trial should publish and scan its PRs but leave them open. That setting
-is retained in the trial ledger on resume.
+is retained in the trial ledger on resume. Set `DEJA_TRIAL_ID` to an unused
+lowercase label for a fresh, separate trial ledger without replacing an earlier
+trial. Use the same label for `deja resume --trial` and `deja report --trial`.
+Fresh trials start with Odd One Out, then Promise; the six-hour order is unchanged.
 
 For `deja doctor`, copy `.env.example` to `.env` and fill in the values, install
 Git, GitHub CLI and Tirion, start a Linux Docker daemon, and set `target.path` in

@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { calculationId, classifyCalculation } from './calculation.js';
+import { calculationId, classifyCalculation, format, security, unclear } from './calculation.js';
 import type { CalculationFinding, Calculations } from './calculation.js';
 import { object, securityClaim } from './repeat.js';
 import type { ReviewFix } from './repeat.js';
@@ -42,35 +42,40 @@ function exercise(question: NightItem['question'], args: unknown): boolean {
 
 export function screenNight(candidate: unknown, evidence: NightEvidence, scope: Calculations, functionReads: ReadonlySet<string>,
   sourceReads: ReadonlySet<string>): CalculationFinding {
-  if (!object(candidate)) return { classification: 'unclear' };
-  if (candidate.classification === 'security' || (typeof candidate.reason === 'string' && securityClaim.test(candidate.reason))) {
-    return { classification: 'security' };
-  }
+  if (!object(candidate)) return format('candidate-invalid');
+  if (candidate.classification === 'security' || (typeof candidate.reason === 'string' && securityClaim.test(candidate.reason)) ||
+      (evidence.item.question !== 'repeat' && evidence.item.question !== 'odd-one-out' && typeof candidate.quote === 'string' && securityClaim.test(candidate.quote))) return security();
+  if (candidate.classification === 'unclear') return unclear('unclear');
   const { item, batch, claims } = evidence;
-  if (candidate.function !== item.calculation.function || !exercise(item.question, candidate.proof)) return { classification: 'unclear' };
-  if (item.question === 'repeat') return classifyCalculation(candidate, scope, batch.filter(({ commit }) => sourceReads.has(commit)), functionReads);
+  if (candidate.function !== item.calculation.function) return unclear('function-out-of-scope');
   const id = calculationId(item.calculation);
+  const result = item.question === 'repeat' ? classifyCalculation(candidate, scope, batch, functionReads) :
+    classifyCalculation({ ...candidate, source: item.id }, scope,
+      [{ commit: item.id, date: '', title: '', before: '', after: '', changes: { [id]: { before: '', after: '' } } }], functionReads);
+  if (result.classification !== 'functional') return result;
+  if (!exercise(item.question, candidate.proof)) return format('input-kind');
+  if (item.question === 'repeat') return sourceReads.has(result.suspect.source) ? result : unclear('source-unread');
   let basis: 'pr-claim' | 'majority-rule';
   let reference: string;
   if (item.question === 'odd-one-out') {
     const peers = candidate.peers;
     if (!Array.isArray(peers) || peers.length !== 3 || new Set(peers).size !== 3 ||
-        !peers.every((peer) => typeof peer === 'string' && peer !== id && functionReads.has(peer) && Object.hasOwn(evidence.code, peer) &&
-          scope.functions.get(peer)?.module === item.calculation.module)) return { classification: 'unclear' };
+        !peers.every((peer) => typeof peer === 'string' && peer !== id && Object.hasOwn(evidence.code, peer) &&
+          scope.functions.get(peer)?.module === item.calculation.module)) return format('peers-invalid');
+    if (!peers.every((peer: string) => functionReads.has(peer))) return unclear('peers-unread');
     basis = 'majority-rule';
     reference = peers.join(', ');
   } else {
     const quote = candidate.quote;
-    if (typeof quote !== 'string' || quote.trim().length < 10 || quote.length > 320 || securityClaim.test(quote)) return { classification: 'unclear' };
-    const claim = claims.find((entry) => entry.id === candidate.source && sourceReads.has(entry.id) && entry.text.includes(quote));
-    if (!claim) return { classification: 'unclear' };
+    if (typeof quote !== 'string' || !quote.trim()) return format('quote-missing');
+    if (quote.trim().length < 10 || quote.length > 320) return format('quote-size');
+    const claim = claims.find((entry) => entry.id === candidate.source);
+    if (!claim) return format('source-invalid');
+    if (!sourceReads.has(claim.id)) return unclear('source-unread');
+    if (!claim.text.includes(quote)) return format('quote-not-found');
     basis = 'pr-claim';
     reference = `${claim.id}: ${quote}`;
   }
-  const source = item.id;
-  const result = classifyCalculation({ ...candidate, source }, scope,
-    [{ commit: source, date: '', title: '', before: '', after: '', changes: { [id]: { before: '', after: '' } } }], functionReads);
-  if (result.classification !== 'functional') return result;
   return { classification: 'functional', suspect: { ...result.suspect, source: reference, grounding: { basis, reference } } };
 }
 
