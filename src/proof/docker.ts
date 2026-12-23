@@ -60,7 +60,8 @@ export async function dockerProofAdapter(worktree: string, command: LocalCommand
       return { kind: 'invalid', reason: 'Missing or inconsistent pytest proof observation.' };
     },
     async related(targets: readonly string[]): Promise<boolean> {
-      return (await run(['pytest', ...targets, '-q', '-rA', '--tb=short', '-p', 'no:cacheprovider'])).exitCode === 0;
+      const options = targets.length > 0 && targets.every((target) => target.startsWith('tests/test_deja_calculation_')) ? ['--noconftest'] : [];
+      return (await run(['pytest', ...targets, '-q', '-rA', '--tb=short', '-p', 'no:cacheprovider', ...options])).exitCode === 0;
     },
   };
 }

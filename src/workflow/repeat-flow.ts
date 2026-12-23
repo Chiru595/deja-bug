@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { AgentWorkflowRunner, createOmega, defineWorkflow, inputStep, outputStep, tool, toolStep } from '@future-agi/omega-core';
 import type { AgentWorkflowCheckpoint, AgentWorkflowStreamEvent } from '@future-agi/omega-core';
 import { ModelDeclined } from '../agents/decline.js';
@@ -9,6 +10,9 @@ import { BudgetDenied } from '../budget/denied.js';
 import { AI_POLICY } from '../budget/policy.js';
 import { classify, parserTest, publicRejection, rank } from '../detectors/repeat.js';
 import type { ReviewFix, Suspect } from '../detectors/repeat.js';
+import { calculationId, classifyCalculation } from '../detectors/calculation.js';
+import type { Calculations } from '../detectors/calculation.js';
+import { checkCalculationBody } from '../detectors/calculation-ast.js';
 import type { ApprovedScope } from '../detectors/reviewed-functions.js';
 import type { Json, Ledger } from '../ledger/ledger.js';
 import { prove, verifyFix } from '../proof/runner.js';
@@ -18,10 +22,11 @@ import type { ProofAdapter, SkepticFinding } from '../proof/runner.js';
 import { readCheckpoint, saveCheckpoint } from './checkpoints.js';
 import { guardPath, inFormulaScope, readParser, writeGuard } from './repeat-guard.js';
 import type { Layout } from './repeat-guard.js';
+import { calculationGuardPath, writeCalculationGuard } from './calculation-guard.js';
 
 export interface RepeatWorkers {
   scout(batch: readonly ReviewFix[]): Promise<ScoutResult>;
-  prover(suspect: Suspect, error: string | undefined): Promise<Layout>;
+  prover?(suspect: Suspect, error: string | undefined): Promise<Layout>;
   skeptic(suspect: Suspect): Promise<SkepticFinding>;
   fixer(suspect: Suspect): Promise<void>;
   adapter: ProofAdapter;
@@ -35,6 +40,8 @@ interface FlowOptions {
   round?: number;
   queued?: readonly Suspect[];
   scope: Pick<ApprovedScope, 'has'>;
+  calculations?: Calculations;
+  checkBody?: typeof checkCalculationBody;
 }
 
 type Status = 'budget-blocked' | 'no-suspect' | 'suspected' | 'proven' | 'accepted' | 'fixed' | 'dropped' | 'needs_you' | 'failed' | 'skipped';
@@ -48,7 +55,7 @@ interface StageState {
 }
 
 export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, checkpoint, workers, progress, privateDir,
-  resume = false, invocation = runId, scope, round = 0, queued = [] }: FlowOptions) {
+  resume = false, invocation = runId, scope, round = 0, queued = [], calculations, checkBody = checkCalculationBody }: FlowOptions) {
   let status: Status = 'no-suspect';
   let reason = 'No functional suspect survived refutation.';
   let chosen: Suspect | undefined;
@@ -73,15 +80,21 @@ export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, che
     entry.kind === kind && object(entry.data) && entry.data.runId === runId && entry.data.round === round ? [{ ...entry, data: entry.data }] : []);
   const write = (id: string, name: string, content: string) => writeFile(join(outputs, id, name), content);
   const finding = (suspect: Suspect, state: Status, why: string) => write(suspect.id, 'finding.json',
-    `${JSON.stringify({ id: suspect.id, source: suspect.source, status: state, reason: why, runId }, null, 2)}\n`);
+    `${JSON.stringify({ id: suspect.id, source: suspect.source, function: suspect.calculation?.function, status: state, reason: why, runId }, null, 2)}\n`);
   const drop = (why: string) => { status = 'dropped'; reason = why; };
   const mark = async () => { if (chosen) await finding(chosen, status, reason); };
+  const admittedLocation = (suspect: Suspect) => suspect.calculation
+    ? scope.has(suspect.calculation.path, suspect.calculation.function) && isDeepStrictEqual(calculations?.functions.get(calculationId(suspect.calculation)), suspect.calculation)
+    : calculations === undefined && scope.has(parserFile, parserSymbol);
+  const writeTest = (suspect: Suspect, style: Layout, replacing: boolean) => suspect.calculation
+    ? writeCalculationGuard(workers.adapter.root, suspect, replacing)
+    : writeGuard(workers.adapter.root, suspect, style, replacing);
 
   const operations = {
     scout: async () => {
       if (queued.length > 0) {
         [chosen, ...pending] = queued;
-        if (chosen && scope.has(parserFile, parserSymbol)) {
+        if (chosen && admittedLocation(chosen)) {
           status = 'suspected';
           reason = 'Selected next ranked functional suspect.';
           await mark();
@@ -92,7 +105,10 @@ export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, che
       const reply = await workers.scout(batch);
       const admitted = new Map<string, Suspect>();
       for (const item of reply.suspects) {
-        const result = classify(item, batch.filter(({ commit }) => reply.fixReads.has(commit)), reply.reads, scope);
+        const readFixes = batch.filter(({ commit }) => reply.fixReads.has(commit));
+        const result = calculations
+          ? classifyCalculation(item, calculations, readFixes, reply.functionReads ?? new Set())
+          : classify(item, readFixes, reply.reads, scope);
         if (result.classification !== 'functional') {
           screened.push(publicRejection(result.classification));
           blocked += 1;
@@ -124,16 +140,17 @@ export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, che
       else if (blocked > 0) { status = 'needs_you'; reason = 'Outside the functional scope; no test generated.'; }
     },
     prove: async () => {
-      if (!chosen || status !== 'suspected') return;
+      if (!chosen || status !== 'suspected' || !admittedLocation(chosen)) return;
       const locked = structuredClone(chosen);
       await write(locked.id, 'prediction.json', JSON.stringify({ proof: locked.proof, control: locked.control, predictedWrong: locked.predictedWrong, expected: locked.expected }));
       let error: string | undefined;
       const notes: string[] = [];
-      for (let attempt = 1; attempt <= 3; attempt += 1) {
-        layout = await workers.prover(structuredClone(locked), error);
-        const guard = await writeGuard(workers.adapter.root, locked, layout, attempt > 1);
+      for (let attempt = 1; attempt <= (locked.calculation ? 1 : 3); attempt += 1) {
+        if (!locked.calculation && !workers.prover) throw new Error('The legacy note proof requires a fixture worker.');
+        layout = locked.calculation ? 'namespace' : (await workers.prover?.(structuredClone(locked), error)) ?? 'namespace';
+        const guard = await writeTest(locked, layout, attempt > 1);
         const lines = guard.source.trimEnd().split('\n');
-        const file = guardPath(locked.id);
+        const file = guard.plan.nodeId.split('::')[0];
         await write(locked.id, 'test.patch', `--- /dev/null\n+++ b/${file}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join('\n')}\n`);
         before = await prove(workers.adapter, guard.plan, join(outputs, locked.id, `attempt-${attemptKey}-${attempt}.json`));
         error = before.status === 'ready-for-skeptic' ? undefined : before.reason;
@@ -156,19 +173,24 @@ export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, che
       await mark();
     },
     fix: async () => {
-      if (!chosen || status !== 'accepted' || before?.status !== 'ready-for-skeptic' || !review) return;
-      const old = await readParser(workers.adapter.root);
+      if (!chosen || status !== 'accepted' || before?.status !== 'ready-for-skeptic' || !review || !admittedLocation(chosen)) return;
+      const calculation = chosen.calculation;
+      const old = calculation ? '' : await readParser(workers.adapter.root);
       await workers.fixer(chosen);
-      if (!inFormulaScope(old, await readParser(workers.adapter.root))) {
-        drop('Proposed edit was outside the approved note-confidence formula. No changed code was executed.');
+      const valid = calculation ? await checkBody(workers.adapter.root, calculation.path, calculation.function)
+        : inFormulaScope(old, await readParser(workers.adapter.root));
+      if (!valid) {
+        drop('Proposed edit exceeded the admitted function-body rules. No changed code was executed.');
         await mark();
         return;
       }
-      const patch = await localCommand('git', ['diff', '--no-ext-diff', '--no-textconv', 'HEAD', '--', parserFile], {
+      const patch = await localCommand('git', ['diff', '--no-ext-diff', '--no-textconv', 'HEAD', '--', calculation?.path ?? parserFile], {
         cwd: workers.adapter.root, timeout: 10_000,
       });
       if (patch.exitCode === 0 && patch.stdout) await write(chosen.id, 'fix.patch', patch.stdout);
-      const verified = await verifyFix(workers.adapter, before, review, [parserTest, `${guardPath(chosen.id)}::test_deja_repeat`]);
+      const related = calculation ? [before.plan.nodeId, `${calculationGuardPath(chosen.id)}::test_deja_example`]
+        : [parserTest, `${guardPath(chosen.id)}::test_deja_repeat`];
+      const verified = await verifyFix(workers.adapter, before, review, related);
       await write(chosen.id, 'after.log', `${verified.status}: ${verified.reason}\n`);
       if (verified.status === 'confirmed') { status = 'fixed'; reason = 'Verified before and after; portable pytest guard passed.'; }
       else { status = verified.status; reason = verified.reason; }
@@ -200,7 +222,8 @@ export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, che
       try {
         const proof = completed.find(({ data }) => data.stage === 'prove');
         if (resume && chosen && layout && stage === 'fix' && status === 'accepted' && proof?.data.invocation !== invocation) {
-          await writeGuard(workers.adapter.root, chosen, layout, false);
+          if (!admittedLocation(chosen)) throw new Error('Checkpoint calculation is no longer admitted.');
+          await writeTest(chosen, layout, false);
         }
         if (status !== 'failed' && status !== 'skipped' && status !== 'budget-blocked') await run();
       } catch (error) {
@@ -218,7 +241,9 @@ export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, che
             }
             for (const suspect of discovered) {
               const ranked = suspect === chosen || pending.includes(suspect);
-              ledger.append('repeat.suspect', { id: suspect.id, source: suspect.source, runId, ranked });
+              ledger.append('repeat.suspect', { id: suspect.id, source: suspect.source, runId, round, ranked,
+                ...(suspect.calculation ? { function: suspect.calculation.function, reason: suspect.lesson } : {}),
+              });
               if (ranked) ledger.append('repeat.ranked', { runId, cause: suspect.cause, harm: suspect.harm });
             }
             for (const rejection of screened) ledger.append('repeat.screened', rejection);

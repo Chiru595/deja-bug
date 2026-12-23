@@ -39,7 +39,7 @@ afterEach(() => {
 
 function setup(suspects: unknown[]) {
   const scout = vi.fn<RepeatWorkers['scout']>(async () => ({ suspects, reads, fixReads: new Set([fix.commit]) }));
-  const prover = vi.fn<RepeatWorkers['prover']>(async () => 'namespace');
+  const prover = vi.fn<NonNullable<RepeatWorkers['prover']>>(async () => 'namespace');
   const skeptic = vi.fn<RepeatWorkers['skeptic']>(async () => ({ verdict: 'accepted', reason: 'Reviewed note fix.', basis: 'past-fix', reference: fix.commit }));
   const fixer = vi.fn<RepeatWorkers['fixer']>(async () => {
     writeFileSync(join(cwd, parserFile), original.replace('sum(confidences) / len(confidences)', 'max(confidences)'));

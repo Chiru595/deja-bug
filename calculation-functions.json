@@ -1,0 +1,263 @@
+{
+  "rule": "A subset of the owner-approved reviewed-functions.json. Each function was called in the test container with the network off and file opening and sockets blocked. It took plain JSON arguments and gave the same result twice. No database, files, accounts, groups or households are involved.",
+  "notes": "UnitConverter functions need UnitConverter() first. UnitConverter.convert, UnitConverter.merge and parse_duration return values that need a text form before comparing.",
+  "functions": [
+    {
+      "module": "mealie.services.parser_services.brute.process",
+      "path": "mealie/services/parser_services/brute/process.py",
+      "function": "parse_fraction",
+      "exampleArgs": [
+        "1/2"
+      ]
+    },
+    {
+      "module": "mealie.services.parser_services.brute.process",
+      "path": "mealie/services/parser_services/brute/process.py",
+      "function": "parse_amount",
+      "exampleArgs": [
+        "1 cup flour"
+      ]
+    },
+    {
+      "module": "mealie.services.parser_services.parser_utils.string_utils",
+      "path": "mealie/services/parser_services/parser_utils/string_utils.py",
+      "function": "move_parens_to_end",
+      "exampleArgs": [
+        "1 (8 oz) can beans"
+      ]
+    },
+    {
+      "module": "mealie.services.parser_services.parser_utils.string_utils",
+      "path": "mealie/services/parser_services/parser_utils/string_utils.py",
+      "function": "remove_footnote_markers",
+      "exampleArgs": [
+        "salt*"
+      ]
+    },
+    {
+      "module": "mealie.services.parser_services.parser_utils.string_utils",
+      "path": "mealie/services/parser_services/parser_utils/string_utils.py",
+      "function": "convert_vulgar_fractions_to_regular_fractions",
+      "exampleArgs": [
+        "½ cup"
+      ]
+    },
+    {
+      "module": "mealie.services.parser_services.parser_utils.string_utils",
+      "path": "mealie/services/parser_services/parser_utils/string_utils.py",
+      "function": "extract_quantity_from_string",
+      "exampleArgs": [
+        "2 cups"
+      ]
+    },
+    {
+      "module": "mealie.services.parser_services.parser_utils.unit_utils",
+      "path": "mealie/services/parser_services/parser_utils/unit_utils.py",
+      "function": "UnitConverter.convert",
+      "exampleArgs": [
+        1,
+        "cup",
+        "ml"
+      ]
+    },
+    {
+      "module": "mealie.services.parser_services.parser_utils.unit_utils",
+      "path": "mealie/services/parser_services/parser_utils/unit_utils.py",
+      "function": "UnitConverter.merge",
+      "exampleArgs": [
+        1,
+        "cup",
+        1,
+        "cup"
+      ]
+    },
+    {
+      "module": "mealie.services.scraper.cleaner",
+      "path": "mealie/services/scraper/cleaner.py",
+      "function": "clean_string",
+      "exampleArgs": [
+        "a &amp; b"
+      ]
+    },
+    {
+      "module": "mealie.services.scraper.cleaner",
+      "path": "mealie/services/scraper/cleaner.py",
+      "function": "_step_heading",
+      "exampleArgs": [
+        {
+          "name": "Step"
+        }
+      ]
+    },
+    {
+      "module": "mealie.services.scraper.cleaner",
+      "path": "mealie/services/scraper/cleaner.py",
+      "function": "clean_instructions",
+      "exampleArgs": [
+        [
+          "Mix",
+          "Bake"
+        ]
+      ]
+    },
+    {
+      "module": "mealie.services.scraper.cleaner",
+      "path": "mealie/services/scraper/cleaner.py",
+      "function": "unwrap_text_node",
+      "exampleArgs": [
+        "x"
+      ]
+    },
+    {
+      "module": "mealie.services.scraper.cleaner",
+      "path": "mealie/services/scraper/cleaner.py",
+      "function": "clean_ingredients",
+      "exampleArgs": [
+        [
+          "1 cup flour"
+        ]
+      ]
+    },
+    {
+      "module": "mealie.services.scraper.cleaner",
+      "path": "mealie/services/scraper/cleaner.py",
+      "function": "clean_int",
+      "exampleArgs": [
+        "4"
+      ]
+    },
+    {
+      "module": "mealie.services.scraper.cleaner",
+      "path": "mealie/services/scraper/cleaner.py",
+      "function": "clean_notes",
+      "exampleArgs": [
+        [
+          "note"
+        ]
+      ]
+    },
+    {
+      "module": "mealie.services.scraper.cleaner",
+      "path": "mealie/services/scraper/cleaner.py",
+      "function": "_is_serving_string",
+      "exampleArgs": [
+        "4 servings"
+      ]
+    },
+    {
+      "module": "mealie.services.scraper.cleaner",
+      "path": "mealie/services/scraper/cleaner.py",
+      "function": "clean_yield",
+      "exampleArgs": [
+        "4 servings"
+      ]
+    },
+    {
+      "module": "mealie.services.scraper.cleaner",
+      "path": "mealie/services/scraper/cleaner.py",
+      "function": "clean_duration",
+      "exampleArgs": [
+        "PT1H"
+      ]
+    },
+    {
+      "module": "mealie.services.scraper.cleaner",
+      "path": "mealie/services/scraper/cleaner.py",
+      "function": "parse_duration",
+      "exampleArgs": [
+        "PT1H"
+      ]
+    },
+    {
+      "module": "mealie.services.scraper.cleaner",
+      "path": "mealie/services/scraper/cleaner.py",
+      "function": "clean_categories",
+      "exampleArgs": [
+        "dinner, lunch"
+      ]
+    },
+    {
+      "module": "mealie.services.scraper.cleaner",
+      "path": "mealie/services/scraper/cleaner.py",
+      "function": "clean_tools",
+      "exampleArgs": [
+        [
+          "pan"
+        ]
+      ]
+    },
+    {
+      "module": "mealie.services.scraper.cleaner",
+      "path": "mealie/services/scraper/cleaner.py",
+      "function": "clean_tags",
+      "exampleArgs": [
+        "a, b"
+      ]
+    },
+    {
+      "module": "mealie.services.scraper.cleaner",
+      "path": "mealie/services/scraper/cleaner.py",
+      "function": "clean_nutrition",
+      "exampleArgs": [
+        {
+          "calories": "200 kcal"
+        }
+      ]
+    },
+    {
+      "module": "mealie.schema.recipe.recipe_ingredient",
+      "path": "mealie/schema/recipe/recipe_ingredient.py",
+      "function": "SubstitutionBase.prune",
+      "exampleArgs": [
+        [
+          {
+            "note": "x"
+          }
+        ]
+      ]
+    },
+    {
+      "module": "mealie.schema.recipe.recipe",
+      "path": "mealie/schema/recipe/recipe.py",
+      "function": "create_recipe_slug",
+      "exampleArgs": [
+        "My Recipe"
+      ]
+    },
+    {
+      "module": "mealie.schema.recipe.recipe",
+      "path": "mealie/schema/recipe/recipe.py",
+      "function": "RecipeDraft.clean_strings",
+      "exampleArgs": [
+        "x"
+      ]
+    },
+    {
+      "module": "mealie.services.household_services.mealplan_ical_service",
+      "path": "mealie/services/household_services/mealplan_ical_service.py",
+      "function": "_render_template",
+      "exampleArgs": [
+        "${title}",
+        {
+          "title": "x"
+        }
+      ]
+    },
+    {
+      "module": "mealie.services.household_services.mealplan_ical_service",
+      "path": "mealie/services/household_services/mealplan_ical_service.py",
+      "function": "_fold",
+      "exampleArgs": [
+        "SUMMARY:x"
+      ]
+    },
+    {
+      "module": "mealie.services.recipe.recipe_service",
+      "path": "mealie/services/recipe/recipe_service.py",
+      "function": "RecipeService._non_empty_str",
+      "exampleArgs": [
+        "x"
+      ]
+    }
+  ]
+}

@@ -54,7 +54,8 @@ def main():
     node, condition = sys.argv[1:]
     probe._condition = json.loads(condition)
     report = CaseReport()
-    code = pytest.main([node, "-q", "-rA", "--tb=short", "-p", "no:cacheprovider"], plugins=[report])
+    options = ["--noconftest"] if node.startswith("tests/test_deja_calculation_") else []
+    code = pytest.main([node, "-q", "-rA", "--tb=short", "-p", "no:cacheprovider", *options], plugins=[report])
     print("DEJA_PYTEST_RESULT " + json.dumps(report.observation(code, node), allow_nan=False))
     return code
 

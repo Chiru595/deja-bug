@@ -10,6 +10,7 @@ export const guardPath = (id: string) => `tests/unit_tests/services_tests/ingred
 const literal = (condition: NoteCase) => JSON.stringify(JSON.stringify(condition));
 
 export function guardSource(suspect: Suspect, layout: Layout): string {
+  if (suspect.calculation) throw new Error('Expected a note-confidence suspect.');
   const factory = layout === 'namespace' ? 'from types import SimpleNamespace as Part' : [
     'from dataclasses import dataclass', '', '', '@dataclass', 'class Part:',
     '    text: str | None', '    confidence: float', '', '', 'from types import SimpleNamespace',

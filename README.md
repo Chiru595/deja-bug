@@ -92,24 +92,25 @@ A setup failure, wrong assertion line, or missing measurement is not proof.
 
 ### Functional Repeat pilot
 
-Run `npm run deja -- run --once` after building. The current pilot considers only
-reviewed allowlist fixes to Mealie's ingredient note-confidence computation. It
-skips changes outside that isolated computation, including the HTTP and database
-layers. `reviewed-functions.json` must have `ownerApproved: true` and contain
-that exact file and function. Listing a function does not by itself give it a
-proof harness or authorize a repair. Scout tools can only inspect the approved
-excerpts and active fix batch.
-Only functional candidates with a reviewed historical source and recorded code
-reads reach a generated test. Generated tests use a fixed, data-only pytest
-fixture and dual-mode guard; repairs outside the approved arithmetic expression
-are not executed. The winning portable guard stays in the detached worktree.
+Run `npm run deja -- run --once` after building. Repeat considers only the
+calculations in `calculation-functions.json` that are also in the owner-approved
+`reviewed-functions.json`. Scout tools see pinned function definitions and at most
+three reviewed historical fixes per batch. They do not read arbitrary files.
 
-Live runs require `OPENAI_API_KEY` in `.env`, the configured fork checkout, and
-the local proof image. The pilot ledger allows at most two starts and reserves
-within an $8 total ceiling. Progress includes time and ledger charges. Usage that
+Prove embeds ordinary JSON inputs and the expected result in a fixed pytest
+fixture; no agent writes tests. Docker runs offline with a read-only checkout.
+During the calculation call the fixture denies file opens, sockets, process
+launches and dynamic code via Python audit hooks. Before any patched code is run,
+a separate Python AST check rejects changes outside the named function body and
+rejects imports and new calls outside a conservative set of calculation operations.
+The portable guard stays in the detached worktree.
+
+Live runs require `OPENAI_API_KEY` in `.env`, Python on `PATH` for AST inspection,
+the configured fork checkout, and the local proof image. The calculation ledger
+allows at most two starts and reserves within an $8 total ceiling. Progress includes time and ledger charges. Usage that
 cannot be measured is charged conservatively, not reported as measured spend.
 Evidence is local under `evidence/`; this command does not run SonarQube, push
-target changes, or merge. Keep `runs/repeat-trial.lock` and its matching Omega
+target changes, or merge. Keep `runs/repeat-calculation.lock` and its matching Omega
 checkpoint to resume. Completed stages come from ledger receipts; an interrupted
 stage restarts in a fresh detached worktree, leaving the old checkout untouched.
 The fake-backed CLI tests kill the process during both Prove and Fix. A declined

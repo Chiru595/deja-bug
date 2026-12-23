@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
-import { parserFile, parserSymbol } from '../src/detectors/repeat.js';
 import { readLedger } from '../src/ledger/ledger.js';
 
 const fixture = fileURLToPath(new URL('./fixtures/repeat-crash.mjs', import.meta.url));
@@ -20,7 +19,12 @@ function launch(cwd: string, mode: string, stage: string) {
 
 it.each(['prove', 'fix'])('resumes the real Repeat CLI after SIGKILL during %s', async (stage) => {
   const cwd = mkdtempSync(join(tmpdir(), 'deja repeat crash '));
+  const parserFile = 'mealie/services/parser_services/brute/process.py';
+  const parserSymbol = 'parse_fraction';
   writeFileSync(join(cwd, 'reviewed-functions.json'), JSON.stringify({ ownerApproved: true, files: [{ path: parserFile, functions: [parserSymbol] }] }));
+  writeFileSync(join(cwd, 'calculation-functions.json'), JSON.stringify({ functions: [{
+    path: parserFile, module: 'mealie.services.parser_services.brute.process', function: parserSymbol, exampleArgs: ['1/2'],
+  }] }));
   writeFileSync(join(cwd, '.env'), 'OPENAI_API_KEY=fixture\n');
   writeFileSync(join(cwd, 'deja.config.json'), JSON.stringify({ target: { path: 'fixture', startCommit: '012345678', fork: 'owner/fixture' } }));
   writeFileSync(join(cwd, 'fixes.allowlist.json'), JSON.stringify({ fixes: [{ commit: '012345678', date: '2026-10-01', title: 'Note confidence' }] }));
@@ -30,7 +34,7 @@ it.each(['prove', 'fix'])('resumes the real Repeat CLI after SIGKILL during %s',
     const signal = AbortSignal.timeout(25_000);
     const event = await Promise.race([once(first.child, 'message', { signal }), first.exit.then(() => { throw new Error(first.output()); })]);
     expect(event[0]).toEqual({ stage });
-    const ledgerPath = join(cwd, 'runs', 'repeat-trial.lock');
+    const ledgerPath = join(cwd, 'runs', 'repeat-calculation.lock');
     const [id] = readdirSync(join(cwd, 'evidence'));
     expect(id).toBeTruthy();
     const evidence = join(cwd, 'evidence', id ?? '');
@@ -49,9 +53,9 @@ it.each(['prove', 'fix'])('resumes the real Repeat CLI after SIGKILL during %s',
       ['scout', 'prove', 'skeptic', 'fix'].map((name) => expect.objectContaining({ stage: name })),
     );
     expect(records).toContainEqual(expect.objectContaining({ kind: 'repeat.stage-interrupted', data: expect.objectContaining({ stage }) }));
-    expect(records.at(-1)).toMatchObject({ kind: 'repeat.result', data: { status: 'fixed', micros: stage === 'fix' ? 2_002_000 : 3_000 } });
+    expect(records.at(-1)).toMatchObject({ kind: 'repeat.result', data: { status: 'fixed', micros: stage === 'fix' ? 2_001_000 : 1_000 } });
     expect(readFileSync(join(cwd, 'invocations.log'), 'utf8').trim().split('\n')).toEqual(
-      stage === 'prove' ? ['scout', 'prover', 'prover', 'skeptic', 'fixer'] : ['scout', 'prover', 'skeptic', 'fixer', 'fixer'],
+      stage === 'prove' ? ['scout', 'skeptic', 'fixer'] : ['scout', 'skeptic', 'fixer', 'fixer'],
     );
     const attempts = readdirSync(evidence).filter((name) => name.startsWith('attempt-'));
     expect(attempts).toHaveLength(stage === 'prove' ? 2 : 1);

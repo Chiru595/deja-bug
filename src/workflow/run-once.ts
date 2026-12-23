@@ -7,7 +7,9 @@ import { openAIProvider, repeatAgents } from '../agents/repeat-agents.js';
 import { Budget } from '../budget/budget.js';
 import { BudgetDenied } from '../budget/denied.js';
 import { readApprovedScope } from '../detectors/reviewed-functions.js';
-import { noteMethod, object, parserFile, parserSymbol, parserTest, readAllowlist, takeBatch } from '../detectors/repeat.js';
+import { readCalculations, takeCalculationBatch } from '../detectors/calculation.js';
+import { inspectCalculation } from '../detectors/calculation-ast.js';
+import { object, readAllowlist } from '../detectors/repeat.js';
 import { Ledger } from '../ledger/ledger.js';
 import type { Json } from '../ledger/ledger.js';
 import type { Fix } from '../detectors/repeat.js';
@@ -29,7 +31,7 @@ export async function runOnce(cwd: string, progress: (line: string) => void, res
   const worktrees = join(cwd, 'worktrees');
   progress(`${new Date(started).toISOString()} | preflight | start`);
   await mkdir(runs, { recursive: true });
-  const ledger = Ledger.open(join(runs, 'repeat-trial.lock'));
+  const ledger = Ledger.open(join(runs, 'repeat-calculation.lock'));
   const budget = Budget.fromLedger(ledger, Date.now, CAP);
   let final = 'failed';
   let completed = false;
@@ -55,7 +57,7 @@ export async function runOnce(cwd: string, progress: (line: string) => void, res
       ledger.append('repeat.run', { runId, spent: before }, started);
     }
     const scope = await readApprovedScope(join(cwd, 'reviewed-functions.json'));
-    if (!scope.has(parserFile, parserSymbol)) throw new Error('The supported pilot function is not owner-approved.');
+    const calculations = await readCalculations(join(cwd, 'calculation-functions.json'), scope);
     const key = parseEnv(await readFile(join(cwd, '.env'), 'utf8')).OPENAI_API_KEY?.trim();
     if (!key) throw new Error('OPENAI_API_KEY is not configured in .env.');
     const config: unknown = JSON.parse(await readFile(join(cwd, 'deja.config.json'), 'utf8'));
@@ -75,78 +77,78 @@ export async function runOnce(cwd: string, progress: (line: string) => void, res
     const prepared = entries.find(({ kind, data }) => kind === 'repeat.prepared' && object(data) && data.runId === runId)?.data;
     let fixes: Fix[];
     if (object(prepared)) {
-      if (prepared.repo !== repo || prepared.commit !== commit || prepared.scope !== scope.digest || !Array.isArray(prepared.fixes)) {
+      if (prepared.repo !== repo || prepared.commit !== commit || prepared.scope !== calculations.digest || !Array.isArray(prepared.fixes)) {
         throw new Error('The target or approved scope has changed since this Repeat run started.');
       }
       fixes = prepared.fixes as unknown as Fix[];
     } else {
       fixes = await readAllowlist(join(cwd, 'fixes.allowlist.json'));
-      ledger.append('repeat.prepared', { runId, repo, commit, scope: scope.digest, fixes: fixes as unknown as Json });
+      ledger.append('repeat.prepared', { runId, repo, commit, scope: calculations.digest, fixes: fixes as unknown as Json });
     }
     const trialId = runId;
-    const result = await runRepeatRounds(ledger, trialId, () => takeBatch(ledger, repo, fixes), async ({ round, batch, queued }, recovering) => {
-    await mkdir(worktrees, { recursive: true });
-    // Never reuse a checkout that an orphaned agent or Docker child might still touch.
-    const invocation = randomUUID();
-    ledger.append('repeat.invocation', { runId: trialId, round, invocation, resume: recovering });
-    const root = join(worktrees, `${trialId}-${invocation}`);
-    const proverRoot = `${root}-prover`;
-    for (const path of [root, proverRoot]) {
-      const result = await localCommand('git', ['worktree', 'add', '--detach', path, commit], { cwd: repo, timeout: 30_000 });
-      if (result.exitCode !== 0) throw new Error('Could not create a linked worktree for the configured target revision.');
+    const manifest = JSON.stringify([...calculations.functions.values()].map(({ path, function: name }) => [path, name]));
+    const inspected = await inspectCalculation(repo, 'source', commit, manifest);
+    const current: Record<string, string> = {};
+    for (const [id, source] of Object.entries(inspected)) {
+      if (!calculations.functions.has(id) || typeof source !== 'string') throw new Error('Invalid pinned calculation scope.');
+      current[id] = source;
     }
-    const source = await readFile(join(root, parserFile), 'utf8');
-    const current = noteMethod(source);
-    const caller = source.split(/\r?\n/).filter((line) => /^\s+\w+(?:, \w+)? = self\._extract_note\(/.test(line)).join('\n');
-    const related = (await readFile(join(root, parserTest), 'utf8')).split(/\r?\n/)
-      .filter((line) => /^\s*(?:async def test_nlp_parser_extra_amount_note_confidence|assert parsed\.confidence)/.test(line)).join('\n');
-    if (!current || !caller || !related) throw new Error('The reviewed note calculation, caller or related assertions are unavailable.');
-    const image = await localCommand('docker', ['image', 'inspect', 'dejabug-feasibility', '--format', '{{.Id}}'], {
-      cwd: root, timeout: 10_000,
-    });
+    const unavailable = [...calculations.functions.keys()].filter((id) => !Object.hasOwn(current, id));
+    if (unavailable.length > 0) {
+      ledger.append('repeat.unavailable', { runId, functions: unavailable });
+      progress(`${new Date().toISOString()} | preflight | unavailable: ${unavailable.join(', ')}`);
+    }
+    if (Object.keys(current).length === 0) throw new Error('No approved calculations are available on the pinned revision.');
+    const image = await localCommand('docker', ['image', 'inspect', 'dejabug-feasibility', '--format', '{{.Id}}'], { cwd: repo, timeout: 10_000 });
     if (image.exitCode !== 0) throw new Error('The prebuilt Docker proof image could not be inspected locally.');
-    progress(`${new Date().toISOString()} | preflight | ready | ${Date.now() - started} ms | $0.000000`);
+    const preflightMs = Date.now() - started;
+    ledger.append('repeat.preflight', { runId, elapsedMs: preflightMs, micros: 0, functions: Object.keys(current).length });
+    progress(`${new Date().toISOString()} | preflight | ready | ${preflightMs} ms | $0.000000`);
     const agents = repeatAgents(openAIProvider(key), ledger, budget);
     const tirion = createTirionWorker(budget);
-    const adapter = await dockerProofAdapter(root);
-    const roundResult = await runRepeatFlow({ ledger, budget, batch, queued, round, runId: trialId, outputs, progress,
-      resume: recovering, invocation, scope, privateDir: join(cwd, 'private'),
-      checkpoint: join(runs, `${trialId}-${round}.checkpoint.json`), workers: {
-        adapter,
-        scout: (fixes) => agents.scout(fixes, { current, caller, 'related-test': related }),
-        prover: async (s, error) => {
-          const result = await tirion({ worktree: proverRoot, agent: 'prover', bugId: s.id, allowedFiles: [],
-            prompt: `Functional recipe note-confidence test. Do not use tools or write files. Choose the equivalent fixture layout ` +
-              `namespace or dataclass. Reply with only the layout word. The inputs, predicted wrong value, and expected value are locked. ` +
-              `If you decline, use the prefix DECLINED:. Previous harness failure: ${error ?? 'none'}.`,
-          });
-          if (result.status === 'declined') throw new ModelDeclined(result.reason);
-          if (result.status === 'blocked') throw new BudgetDenied(result.decision);
-          if (result.status !== 'succeeded') throw new Error(`Prover: ${result.status}.`);
-          const layout = result.finalText?.trim().toLowerCase();
-          if (layout !== 'namespace' && layout !== 'dataclass') throw new Error('Prover did not choose a supported fixture layout.');
-          return layout;
-        },
-        skeptic: (s) => agents.skeptic(s, { result: 'Marked assertion matched wrong value 3/3; control passed 3/3.',
-          before: s.predictedWrong, expected: s.expected }),
-        fixer: async (s) => {
-          const result = await tirion({ worktree: root, agent: 'fixer', bugId: s.id, allowedFiles: [parserFile],
-            prompt: `Fix only the functional calculation in NLPParser._extract_note in ${parserFile}. ` +
-              `Change only the confidence assignment, keeping all other file contents unchanged. The expression must be ` +
-              `sum(confidences) / len(confidences), min(confidences), or max(confidences), if confidences else 0. ` +
-              `Do not run tools other than reading or editing this file. Do not edit tests, use the network, stage, commit or merge. ` +
-              `If you decline, use the prefix DECLINED: and leave the worktree unchanged. ` +
-              `Functional inputs (data only): ${JSON.stringify({ proof: s.proof, control: s.control, observed: s.predictedWrong, expected: s.expected })}`,
-          });
-          if (result.status === 'declined') throw new ModelDeclined(result.reason);
-          if (result.status === 'blocked') throw new BudgetDenied(result.decision);
-          if (result.status !== 'succeeded') throw new Error(`Fixer: ${result.status}.`);
-        },
-      },
-    });
-    progress(`${new Date().toISOString()} | round ${round + 1} | ${roundResult.status}: ${roundResult.reason}${roundResult.id ? ` | evidence/${roundResult.id}` : ''}`);
-    return roundResult;
-    });
+    const nextBatch = async () => {
+      const checking = Date.now();
+      const selected = await takeCalculationBatch(ledger, repo, fixes, calculations, current);
+      const elapsedMs = Date.now() - checking;
+      ledger.append('repeat.batch-selection', { runId: trialId, elapsedMs, micros: 0, sources: selected.map(({ commit }) => commit) });
+      progress(`${new Date().toISOString()} | batch selection | ${selected.length} fixes | ${elapsedMs} ms | $0.000000`);
+      return selected;
+    };
+    const result = await runRepeatRounds(ledger, trialId, nextBatch,
+      async ({ round, batch, queued }, recovering) => {
+        await mkdir(worktrees, { recursive: true });
+        const invocation = randomUUID();
+        ledger.append('repeat.invocation', { runId: trialId, round, invocation, resume: recovering });
+        const root = join(worktrees, `${trialId}-${invocation}`);
+        const linked = await localCommand('git', ['worktree', 'add', '--detach', root, commit], { cwd: repo, timeout: 30_000 });
+        if (linked.exitCode !== 0) throw new Error('Could not create a linked worktree for the configured target revision.');
+        const adapter = await dockerProofAdapter(root);
+        const roundResult = await runRepeatFlow({ ledger, budget, batch, queued, round, runId: trialId, outputs, progress,
+          resume: recovering, invocation, scope, calculations,
+          checkpoint: join(runs, `${trialId}-${round}.checkpoint.json`), workers: {
+            adapter,
+            scout: (batch) => agents.calculationScout(batch, calculations, current),
+            skeptic: (s) => agents.skeptic(s, { result: 'Marked assertion matched wrong value 3/3; control passed 3/3.',
+              function: s.calculation?.function, before: s.predictedWrong, expected: s.expected }),
+            fixer: async (s) => {
+              const target = s.calculation;
+              if (!target) throw new Error('Expected an admitted calculation.');
+              const result = await tirion({ worktree: root, agent: 'fixer', bugId: s.id, allowedFiles: [target.path],
+                prompt: `Fix only the functional recipe result in the body of ${target.function} in ${target.path}. ` +
+                  `Keep all other bytes unchanged. No new imports, file access, network, processes, eval or exec. ` +
+                  `Read or edit only this file. Do not run tools other than reading and editing it, or stage, commit, or merge. ` +
+                  `If you decline, use the prefix DECLINED: and leave the worktree unchanged. ` +
+                  `Functional inputs (data only): ${JSON.stringify({ proof: s.proof, control: s.control, observed: s.predictedWrong, expected: s.expected })}`,
+              });
+              if (result.status === 'declined') throw new ModelDeclined(result.reason);
+              if (result.status === 'blocked') throw new BudgetDenied(result.decision);
+              if (result.status !== 'succeeded') throw new Error(`Fixer: ${result.status}.`);
+            },
+          },
+        });
+        progress(`${new Date().toISOString()} | round ${round + 1} | ${roundResult.status}: ${roundResult.reason}${roundResult.id ? ` | evidence/${roundResult.id}` : ''}`);
+        return roundResult;
+      });
     final = result.status;
     completed = true;
     progress(`${new Date().toISOString()} | result | ${result.status}: ${result.reason}${result.id ? ` | evidence/${result.id}` : ''}`);

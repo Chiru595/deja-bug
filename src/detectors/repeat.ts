@@ -3,32 +3,34 @@ import { readFile } from 'node:fs/promises';
 import type { Json, Ledger } from '../ledger/ledger.js';
 import { localCommand } from '../local-command.js';
 import type { ApprovedScope } from './reviewed-functions.js';
+import type { Calculation } from './calculation.js';
 
 export const parserFile = 'mealie/services/parser_services/ingredient_parser.py';
 export const parserTest = 'tests/unit_tests/services_tests/ingredient_parser/test_nlp_parser.py';
 export const parserSymbol = 'NLPParser._extract_note';
 const security = /\b(?:auth(?:entication|ori[sz]ation)?|accounts?|tenan\w*|groups?|households?|permissions?|access|credentials?|secrets?|tokens?|passwords?|injec\w*|traversal|file\s*paths?|networks?|http|requests?|sockets?|database|sql|uploads?|downloads?|execution|csrf|xss)\b/i;
-const securityClaim = /\b(?:auth(?:entication|ori[sz]ation)?|accounts?|tenant\w*|permissions?|credentials?|secrets?|passwords?|injec\w*|traversal|file\s*paths?|network(?:ing| requests?| access)?|sockets?|csrf|xss|(?:cross|other|another)[ -]+(?:groups?|households?)|(?:access|refresh|session|auth) tokens?|unauthori[sz]ed)\b/i;
+export const securityClaim = /\b(?:auth(?:entication|ori[sz]ation)?|accounts?|tenant\w*|permissions?|credentials?|secrets?|passwords?|injec\w*|traversal|file\s*paths?|network(?:ing| requests?| access)?|sockets?|csrf|xss|(?:cross|other|another)[ -]+(?:groups?|households?)|(?:access|refresh|session|auth) tokens?|unauthori[sz]ed)\b/i;
 const functional = /\b(?:ingredients?|notes?|confidence|measurements?|amounts?|quantit(?:y|ies)|format(?:ting)?|averag\w*)\b/i;
 
 export interface Fix { commit: string; date: string; title: string }
-export interface ReviewFix extends Fix { before: string; after: string }
+export interface ReviewFix extends Fix { before: string; after: string; changes?: Record<string, { before: string; after: string }> }
 export type Classification = 'functional' | 'security' | 'unclear';
 export type Harm = 'wrong-result' | 'broken-feature' | 'wrong-error';
 export type ReviewPart = 'current' | 'caller' | 'related-test';
 export type NoteCase = { note: string | null; noteScore: number; extra: string | null; extraScore: number };
-export interface Suspect {
+interface BaseSuspect {
   id: string;
   source: string;
   cause: string;
   lesson: string;
   refutation: string;
   harm: Harm;
-  proof: NoteCase;
-  control: NoteCase;
-  predictedWrong: number;
-  expected: number;
 }
+
+export type Suspect = BaseSuspect & (
+  { calculation?: never; proof: NoteCase; control: NoteCase; predictedWrong: number; expected: number } |
+  { calculation: Calculation; proof: Json[]; control: Json[]; predictedWrong: Json; expected: Json }
+);
 
 export function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);

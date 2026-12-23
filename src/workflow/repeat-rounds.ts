@@ -25,7 +25,7 @@ export async function runRepeatRounds(ledger: Ledger, runId: string, takeBatch: 
       const queued = last?.pending ?? [];
       const batch = queued.length > 0 ? [] : await takeBatch();
       if (queued.length === 0 && batch.length === 0) {
-        return last ?? { status: 'no-suspect', reason: 'No unused reviewed fixes in the pilot scope.', id: undefined, blocked: 0, pending: [] };
+        return last ?? { status: 'no-suspect', reason: 'No unused reviewed fixes in the calculation scope.', id: undefined, blocked: 0, pending: [] };
       }
       input = { round, batch, queued };
       ledger.append('repeat.round', { runId, round, input: input as unknown as Json });
