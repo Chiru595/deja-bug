@@ -42,6 +42,7 @@ interface FlowOptions {
   scope: Pick<ApprovedScope, 'has'>;
   calculations?: Calculations;
   checkBody?: typeof checkCalculationBody;
+  screen?: (candidate: unknown, reply: ScoutResult) => ReturnType<typeof classifyCalculation>;
 }
 
 type Status = 'budget-blocked' | 'no-suspect' | 'suspected' | 'proven' | 'accepted' | 'fixed' | 'dropped' | 'needs_you' | 'failed' | 'skipped';
@@ -55,7 +56,7 @@ interface StageState {
 }
 
 export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, checkpoint, workers, progress, privateDir,
-  resume = false, invocation = runId, scope, round = 0, queued = [], calculations, checkBody = checkCalculationBody }: FlowOptions) {
+  resume = false, invocation = runId, scope, round = 0, queued = [], calculations, checkBody = checkCalculationBody, screen }: FlowOptions) {
   let status: Status = 'no-suspect';
   let reason = 'No functional suspect survived refutation.';
   let chosen: Suspect | undefined;
@@ -101,12 +102,12 @@ export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, che
         }
         return;
       }
-      if (batch.length === 0) return;
+      if (batch.length === 0 && !screen) return;
       const reply = await workers.scout(batch);
       const admitted = new Map<string, Suspect>();
       for (const item of reply.suspects) {
         const readFixes = batch.filter(({ commit }) => reply.fixReads.has(commit));
-        const result = calculations
+        const result = screen ? screen(item, reply) : calculations
           ? classifyCalculation(item, calculations, readFixes, reply.functionReads ?? new Set())
           : classify(item, readFixes, reply.reads, scope);
         if (result.classification !== 'functional') {

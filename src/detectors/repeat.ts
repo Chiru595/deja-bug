@@ -25,6 +25,7 @@ interface BaseSuspect {
   lesson: string;
   refutation: string;
   harm: Harm;
+  grounding?: { basis: 'pr-claim' | 'majority-rule'; reference: string };
 }
 
 export type Suspect = BaseSuspect & (
@@ -37,7 +38,10 @@ export function object(value: unknown): value is Record<string, unknown> {
 }
 
 export async function readAllowlist(path: string): Promise<Fix[]> {
-  const data: unknown = JSON.parse(await readFile(path, 'utf8'));
+  return parseAllowlist(JSON.parse(await readFile(path, 'utf8')) as unknown);
+}
+
+export function parseAllowlist(data: unknown): Fix[] {
   if (!object(data) || !Array.isArray(data.fixes) || data.fixes.length === 0) throw new Error('Invalid fixes allowlist.');
   const ids = new Set<string>();
   return data.fixes.map((row: unknown) => {
