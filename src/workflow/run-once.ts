@@ -5,7 +5,8 @@ import { parseEnv } from 'node:util';
 import { ModelDeclined } from '../agents/decline.js';
 import { openAIProvider, repeatAgents } from '../agents/repeat-agents.js';
 import { Budget } from '../budget/budget.js';
-import { noteMethod, object, parserFile, parserTest, readAllowlist, takeBatch } from '../detectors/repeat.js';
+import { readApprovedScope } from '../detectors/reviewed-functions.js';
+import { noteMethod, object, parserFile, parserSymbol, parserTest, readAllowlist, takeBatch } from '../detectors/repeat.js';
 import { Ledger } from '../ledger/ledger.js';
 import type { Json } from '../ledger/ledger.js';
 import type { ReviewFix } from '../detectors/repeat.js';
@@ -51,6 +52,8 @@ export async function runOnce(cwd: string, progress: (line: string) => void, res
       before = budget.summary().spentMicros;
       ledger.append('repeat.run', { runId, spent: before }, started);
     }
+    const scope = await readApprovedScope(join(cwd, 'reviewed-functions.json'));
+    if (!scope.has(parserFile, parserSymbol)) throw new Error('The supported pilot function is not owner-approved.');
     const key = parseEnv(await readFile(join(cwd, '.env'), 'utf8')).OPENAI_API_KEY?.trim();
     if (!key) throw new Error('OPENAI_API_KEY is not configured in .env.');
     const config: unknown = JSON.parse(await readFile(join(cwd, 'deja.config.json'), 'utf8'));
@@ -70,13 +73,13 @@ export async function runOnce(cwd: string, progress: (line: string) => void, res
     const prepared = entries.find(({ kind, data }) => kind === 'repeat.prepared' && object(data) && data.runId === runId)?.data;
     let batch: ReviewFix[];
     if (object(prepared)) {
-      if (prepared.repo !== repo || prepared.commit !== commit || !Array.isArray(prepared.batch)) {
-        throw new Error('The configured target has changed since this Repeat run started.');
+      if (prepared.repo !== repo || prepared.commit !== commit || prepared.scope !== scope.digest || !Array.isArray(prepared.batch)) {
+        throw new Error('The target or approved scope has changed since this Repeat run started.');
       }
       batch = prepared.batch as unknown as ReviewFix[];
     } else {
       batch = await takeBatch(ledger, repo, await readAllowlist(join(cwd, 'fixes.allowlist.json')));
-      ledger.append('repeat.prepared', { runId, repo, commit, batch: batch as unknown as Json });
+      ledger.append('repeat.prepared', { runId, repo, commit, scope: scope.digest, batch: batch as unknown as Json });
     }
     if (batch.length === 0) {
       progress(`${new Date().toISOString()} | scout | no unused reviewed fixes in the pilot scope`);
@@ -108,7 +111,7 @@ export async function runOnce(cwd: string, progress: (line: string) => void, res
     const agents = repeatAgents(openAIProvider(key), ledger, budget);
     const tirion = createTirionWorker(budget);
     const adapter = await dockerProofAdapter(root);
-    const result = await runRepeatFlow({ ledger, budget, batch, runId, outputs, progress, resume, invocation, privateDir: join(cwd, 'private'),
+    const result = await runRepeatFlow({ ledger, budget, batch, runId, outputs, progress, resume, invocation, scope, privateDir: join(cwd, 'private'),
       checkpoint: join(runs, `${runId}.checkpoint.json`), workers: {
         adapter,
         scout: (fixes) => agents.scout(fixes, { current, caller, 'related-test': related }),

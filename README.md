@@ -95,7 +95,10 @@ A setup failure, wrong assertion line, or missing measurement is not proof.
 Run `npm run deja -- run --once` after building. The current pilot considers only
 reviewed allowlist fixes to Mealie's ingredient note-confidence computation. It
 skips changes outside that isolated computation, including the HTTP and database
-layers. Scout tools can only inspect the approved excerpts and active fix batch.
+layers. `reviewed-functions.json` must have `ownerApproved: true` and contain
+that exact file and function. Listing a function does not by itself give it a
+proof harness or authorize a repair. Scout tools can only inspect the approved
+excerpts and active fix batch.
 Only functional candidates with a reviewed historical source and recorded code
 reads reach a generated test. Generated tests use a fixed, data-only pytest
 fixture and dual-mode guard; repairs outside the approved arithmetic expression

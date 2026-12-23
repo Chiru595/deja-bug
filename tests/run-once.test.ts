@@ -25,6 +25,7 @@ let cwd: string;
 beforeEach(() => {
   cwd = mkdtempSync(join(tmpdir(), 'deja run once '));
   vi.resetAllMocks();
+  writeFileSync(join(cwd, 'reviewed-functions.json'), JSON.stringify({ ownerApproved: true, files: [{ path: parserFile, functions: ['NLPParser._extract_note'] }] }));
   writeFileSync(join(cwd, '.env'), 'OPENAI_API_KEY=fixture\n');
   writeFileSync(join(cwd, 'deja.config.json'), JSON.stringify({ target: { path: 'fixture', startCommit: '012345678', fork: 'owner/fixture' } }));
   writeFileSync(join(cwd, 'fixes.allowlist.json'), JSON.stringify({ fixes: [fix] }));
@@ -62,6 +63,15 @@ it('does not start workers if the reviewed batch is empty', async () => {
   fake.batch.mockResolvedValueOnce([]);
   expect(await runOnce(cwd, vi.fn())).toBe(0);
   expect(ledger()).toContainEqual(expect.objectContaining({ kind: 'repeat.result', data: expect.objectContaining({ status: 'no-suspect' }) }));
+  expect(fake.scout).not.toHaveBeenCalled();
+});
+
+it.each([false, 'true'])('refuses startup without explicit boolean owner approval: %s', async (ownerApproved) => {
+  const out = vi.fn();
+  writeFileSync(join(cwd, 'reviewed-functions.json'), JSON.stringify({ ownerApproved }));
+  expect(await runOnce(cwd, out)).toBe(1);
+  expect(out).toHaveBeenCalledWith(expect.stringContaining('requires ownerApproved: true'));
+  expect(fake.command).not.toHaveBeenCalled();
   expect(fake.scout).not.toHaveBeenCalled();
 });
 

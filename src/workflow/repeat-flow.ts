@@ -8,6 +8,7 @@ import type { Budget } from '../budget/budget.js';
 import { AI_POLICY } from '../budget/policy.js';
 import { classify, parserTest, publicRejection, rank } from '../detectors/repeat.js';
 import type { ReviewFix, Suspect } from '../detectors/repeat.js';
+import type { ApprovedScope } from '../detectors/reviewed-functions.js';
 import type { Json, Ledger } from '../ledger/ledger.js';
 import { prove, verifyFix } from '../proof/runner.js';
 import { localCommand } from '../local-command.js';
@@ -30,6 +31,7 @@ interface FlowOptions {
   workers: RepeatWorkers; progress: (line: string) => void; privateDir?: string;
   resume?: boolean;
   invocation?: string;
+  scope: Pick<ApprovedScope, 'has'>;
 }
 
 type Status = 'no-suspect' | 'suspected' | 'proven' | 'accepted' | 'fixed' | 'dropped' | 'needs_you' | 'failed' | 'skipped';
@@ -42,7 +44,7 @@ interface StageState {
 }
 
 export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, checkpoint, workers, progress, privateDir,
-  resume = false, invocation = runId }: FlowOptions) {
+  resume = false, invocation = runId, scope }: FlowOptions) {
   let status: Status = 'no-suspect';
   let reason = 'No functional suspect survived refutation.';
   let chosen: Suspect | undefined;
@@ -75,7 +77,7 @@ export async function runRepeatFlow({ ledger, budget, batch, runId, outputs, che
       const reply = await workers.scout(batch);
       const admitted = new Map<string, Suspect>();
       for (const item of reply.suspects) {
-        const result = classify(item, batch.filter(({ commit }) => reply.fixReads.has(commit)), reply.reads);
+        const result = classify(item, batch.filter(({ commit }) => reply.fixReads.has(commit)), reply.reads, scope);
         if (result.classification !== 'functional') {
           screened.push(publicRejection(result.classification));
           blocked += 1;

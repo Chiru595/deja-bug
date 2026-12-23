@@ -2,11 +2,13 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { Json, Ledger } from '../ledger/ledger.js';
 import { localCommand } from '../local-command.js';
+import type { ApprovedScope } from './reviewed-functions.js';
 
 export const parserFile = 'mealie/services/parser_services/ingredient_parser.py';
 export const parserTest = 'tests/unit_tests/services_tests/ingredient_parser/test_nlp_parser.py';
 export const parserSymbol = 'NLPParser._extract_note';
 const security = /\b(?:auth(?:entication|ori[sz]ation)?|accounts?|tenan\w*|groups?|households?|permissions?|access|credentials?|secrets?|tokens?|passwords?|injec\w*|traversal|file\s*paths?|networks?|http|requests?|sockets?|database|sql|uploads?|downloads?|execution|csrf|xss)\b/i;
+const securityClaim = /\b(?:auth(?:entication|ori[sz]ation)?|accounts?|tenant\w*|permissions?|credentials?|secrets?|passwords?|injec\w*|traversal|file\s*paths?|network(?:ing| requests?| access)?|sockets?|csrf|xss|(?:cross|other|another)[ -]+(?:groups?|households?)|(?:access|refresh|session|auth) tokens?|unauthori[sz]ed)\b/i;
 const functional = /\b(?:ingredients?|notes?|confidence|measurements?|amounts?|quantit(?:y|ies)|format(?:ting)?|averag\w*)\b/i;
 
 export interface Fix { commit: string; date: string; title: string }
@@ -104,12 +106,13 @@ function noteCase(value: unknown): value is NoteCase {
 }
 
 const ranks = { 'wrong-result': 0, 'broken-feature': 1, 'wrong-error': 2 } as const;
-export function classify(candidate: unknown, batch: readonly ReviewFix[], reads: ReadonlySet<ReviewPart>):
+export function classify(candidate: unknown, batch: readonly ReviewFix[], reads: ReadonlySet<ReviewPart>, scope: Pick<ApprovedScope, 'has'>):
   { classification: 'functional'; suspect: Suspect } | { classification: 'security' | 'unclear' } {
   if (!object(candidate)) return { classification: 'unclear' };
-  if (candidate.classification === 'security' || security.test(JSON.stringify(candidate))) return { classification: 'security' };
   const { source, location, effect, harm, cause, lesson, refutation, proof, control, predictedWrong, expected } = candidate;
-  if (candidate.classification !== 'functional' || location !== parserSymbol || effect !== 'note-confidence' ||
+  if (candidate.classification === 'security' || [effect, harm, cause, lesson, refutation].some((claim) =>
+    typeof claim === 'string' && securityClaim.test(claim))) return { classification: 'security' };
+  if (candidate.classification !== 'functional' || location !== parserSymbol || !scope.has(parserFile, location) || effect !== 'note-confidence' ||
       typeof source !== 'string' || !batch.some((fix) => fix.commit === source) ||
       !reads.has('current') || !reads.has('caller') || !reads.has('related-test') ||
       !text(cause) || !text(lesson) || !functional.test(lesson) || !text(refutation) ||

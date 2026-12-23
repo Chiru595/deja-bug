@@ -13,6 +13,7 @@ import type { RepeatWorkers } from '../src/workflow/repeat-flow.js';
 import { inFormulaScope } from '../src/workflow/repeat-guard.js';
 
 const fix = { commit: '012345678', date: '2026-10-01', title: 'Normalize note confidence', before: 'old', after: 'new' };
+const scope = { has: (file: string, symbol: string) => file === parserFile && symbol === parserSymbol };
 const reads = new Set<ReviewPart>(['current', 'caller', 'related-test']);
 const caseData = { note: 'chopped', noteScore: 0.8, extra: '30 ml', extraScore: 0.2 };
 const draft = { classification: 'functional', source: fix.commit, location: parserSymbol, effect: 'note-confidence',
@@ -53,7 +54,7 @@ function setup(suspects: unknown[]) {
   const progress = vi.fn();
   const workers: RepeatWorkers = { scout, prover, skeptic, fixer, adapter: { root: cwd, case: inspect, related } };
   const run = () => runRepeatFlow({ ledger, budget, batch: [fix], runId: 'test-run', outputs: join(cwd, 'output'),
-    checkpoint: join(cwd, 'checkpoint.json'), privateDir: join(cwd, 'private'), workers, progress });
+    checkpoint: join(cwd, 'checkpoint.json'), privateDir: join(cwd, 'private'), workers, progress, scope });
   return { run, scout, prover, skeptic, fixer, inspect, related, progress };
 }
 
@@ -71,12 +72,20 @@ it('blocks both classifications before the Prover and emits no public location o
 });
 
 it('fails closed for unread call path, non-allowlisted history, and several differing conditions', () => {
-  expect(classify(draft, [fix], new Set(['current']))).toEqual({ classification: 'unclear' });
-  expect(classify(draft, [], reads)).toEqual({ classification: 'unclear' });
-  expect(classify({ ...draft, control: { ...caseData, note: null, extra: null } }, [fix], reads)).toEqual({ classification: 'unclear' });
-  const result = classify(draft, [fix], reads);
+  expect(classify(draft, [fix], new Set(['current']), scope)).toEqual({ classification: 'unclear' });
+  expect(classify(draft, [], reads, scope)).toEqual({ classification: 'unclear' });
+  expect(classify({ ...draft, control: { ...caseData, note: null, extra: null } }, [fix], reads, scope)).toEqual({ classification: 'unclear' });
+  const result = classify(draft, [fix], reads, scope);
   if (result.classification !== 'functional') throw new Error('Expected a functional candidate.');
   expect(rank([{ ...result.suspect, harm: 'wrong-error' }, result.suspect])).toEqual([result.suspect]);
+});
+
+it('checks exact membership and screens claims without treating everyday words as security', () => {
+  expect(classify(draft, [fix], reads, { has: () => false })).toEqual({ classification: 'unclear' });
+  expect(classify({ ...draft, refutation: 'A household recipe request still calculates the wrong token count.' }, [fix], reads, scope)).toMatchObject({ classification: 'functional' });
+  for (const claim of ['account settings', 'wrong permissions', 'another household', 'a secret', 'SQL injection', 'unsafe file paths', 'network access']) {
+    expect(classify({ ...draft, cause: claim }, [fix], reads, scope)).toEqual({ classification: 'security' });
+  }
 });
 
 it('gives the Prover the error at most twice, keeping the same prediction and ID', async () => {

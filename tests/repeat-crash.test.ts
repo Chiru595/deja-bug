@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
+import { parserFile, parserSymbol } from '../src/detectors/repeat.js';
 import { readLedger } from '../src/ledger/ledger.js';
 
 const fixture = fileURLToPath(new URL('./fixtures/repeat-crash.mjs', import.meta.url));
@@ -19,6 +20,7 @@ function launch(cwd: string, mode: string, stage: string) {
 
 it.each(['prove', 'fix'])('resumes the real Repeat CLI after SIGKILL during %s', async (stage) => {
   const cwd = mkdtempSync(join(tmpdir(), 'deja repeat crash '));
+  writeFileSync(join(cwd, 'reviewed-functions.json'), JSON.stringify({ ownerApproved: true, files: [{ path: parserFile, functions: [parserSymbol] }] }));
   writeFileSync(join(cwd, '.env'), 'OPENAI_API_KEY=fixture\n');
   writeFileSync(join(cwd, 'deja.config.json'), JSON.stringify({ target: { path: 'fixture', startCommit: '012345678', fork: 'owner/fixture' } }));
   writeFileSync(join(cwd, 'fixes.allowlist.json'), JSON.stringify({ fixes: [{ commit: '012345678', date: '2026-10-01', title: 'Note confidence' }] }));

@@ -1,0 +1,147 @@
+{
+  "ownerApproved": true,
+  "rule": "Functions that calculate, convert or format recipe data. Listed one by one. Proposed by Claude. Not yet reviewed by a person. Nothing about accounts, access, sharing, files, networking, API routes or imports. Not chosen by expected results.",
+  "testLevel": "Service-level pytest only: no HTTP client, no network, one normal user with their own data.",
+  "files": [
+    {
+      "path": "mealie/services/parser_services/ingredient_parser.py",
+      "functions": [
+        "BruteForceParser.parse_one",
+        "NLPParser._extract_amount",
+        "NLPParser._extract_quantity",
+        "NLPParser._extract_unit",
+        "NLPParser._extract_note",
+        "NLPParser._convert_extra_ingredients",
+        "NLPParser._convert_ingredient",
+        "NLPParser.parse_one"
+      ]
+    },
+    {
+      "path": "mealie/services/parser_services/brute/process.py",
+      "functions": [
+        "parse_fraction",
+        "parse_amount"
+      ]
+    },
+    {
+      "path": "mealie/services/parser_services/parser_utils/string_utils.py",
+      "functions": [
+        "move_parens_to_end",
+        "remove_footnote_markers",
+        "convert_vulgar_fractions_to_regular_fractions",
+        "extract_quantity_from_string"
+      ]
+    },
+    {
+      "path": "mealie/services/parser_services/parser_utils/unit_utils.py",
+      "functions": [
+        "UnitConverter._resolve_ounce",
+        "UnitConverter.parse",
+        "UnitConverter.convert",
+        "UnitConverter.merge",
+        "merge_quantity_and_unit"
+      ]
+    },
+    {
+      "path": "mealie/services/scraper/cleaner.py",
+      "functions": [
+        "clean_string",
+        "_step_heading",
+        "clean_instructions",
+        "unwrap_text_node",
+        "clean_ingredients",
+        "clean_int",
+        "clean_notes",
+        "_get_servings_options",
+        "_is_serving_string",
+        "clean_yield",
+        "clean_duration",
+        "clean_time",
+        "parse_duration",
+        "pretty_print_timedelta",
+        "clean_categories",
+        "clean_tools",
+        "clean_tags",
+        "clean_nutrition"
+      ]
+    },
+    {
+      "path": "mealie/schema/recipe/recipe_ingredient.py",
+      "functions": [
+        "display_fraction",
+        "SubstitutionBase.prune",
+        "IngredientUnitCreate.validate_standardization_fields",
+        "RecipeIngredientBase.format_display",
+        "RecipeIngredientBase._format_quantity_for_display",
+        "RecipeIngredientBase._format_unit_for_display",
+        "RecipeIngredientBase._format_food_for_display",
+        "RecipeIngredientBase._format_display",
+        "RecipeIngredient.validate_quantity",
+        "IngredientConfidence.validate_quantity"
+      ]
+    },
+    {
+      "path": "mealie/schema/recipe/recipe.py",
+      "functions": [
+        "create_recipe_slug",
+        "RecipeDraft.accept_legacy_cook_time",
+        "RecipeDraft.clean_strings",
+        "RecipeDraft.validate_ingredients",
+        "RecipeSummary.recipe_yield_display"
+      ]
+    },
+    {
+      "path": "mealie/services/household_services/shopping_lists.py",
+      "functions": [
+        "ShoppingListService._unit_of",
+        "ShoppingListService._convert_recipe_quantities",
+        "ShoppingListService.merge_items",
+        "ShoppingListService.remove_unused_recipe_references",
+        "ShoppingListService.get_nested_recipe_ids",
+        "ShoppingListService.keep_omitted_recipe_references",
+        "ShoppingListService.find_matching_label",
+        "ShoppingListService._is_on_hand",
+        "ShoppingListService.add_recipe_ingredients_to_list",
+        "ShoppingListService.remove_recipe_ingredients_from_list"
+      ]
+    },
+    {
+      "path": "mealie/services/household_services/mealplan_ical_service.py",
+      "functions": [
+        "_render_template",
+        "_fold",
+        "MealPlanICalService._include",
+        "MealPlanICalService.build_calendar"
+      ]
+    },
+    {
+      "path": "mealie/services/recipe/recipe_service.py",
+      "functions": [
+        "RecipeService._non_empty_str",
+        "RecipeService.clean_recipe_dict",
+        "RecipeService.duplicate_one",
+        "RecipeService.has_recursive_recipe_link",
+        "RecipeService._remove_non_existent_ingredient_references",
+        "RecipeService._remove_non_existent_note_references",
+        "RecipeService._resolve_ingredient_sub_recipes"
+      ]
+    },
+    {
+      "path": "mealie/repos/_recipe_suggestions.py",
+      "functions": [
+        "RecipeSuggestionMixin._find_substitute_on_hand",
+        "RecipeSuggestionMixin._covered_by_substitution",
+        "RecipeSuggestionMixin._filter_suggestions_by_tools",
+        "RecipeSuggestionMixin._filter_suggestions_by_foods",
+        "RecipeSuggestionMixin._missing_and_substituted_foods",
+        "RecipeSuggestionMixin._missing_tools"
+      ]
+    },
+    {
+      "path": "mealie/services/scheduler/tasks/create_timeline_events.py",
+      "functions": [
+        "_create_mealplan_timeline_events_for_household"
+      ]
+    }
+  ]
+}
